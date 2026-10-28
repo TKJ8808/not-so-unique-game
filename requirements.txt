@@ -1,0 +1,14 @@
+fastapi==0.111.0
+uvicorn==0.30.1
+websockets==12.0
+numpy>=1.24.0,<2.0
+pygame==2.5.2
+faiss-cpu==1.8.0
+packaging>=23.0
+llama-cpp-python==0.2.77
+pydantic>=2.7.0
+# HTTP client for remote LLM providers (brain/llm/providers.py) and the consent call
+httpx==0.28.1
+# Desktop 3D client (renderer_3d.py, client/). Not needed by the server.
+PyOpenGL==3.1.10
+# GPU inference for the LLM commander: see requirements-gpu.txt

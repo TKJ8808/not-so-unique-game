@@ -1,0 +1,321 @@
+{
+  "rules": [
+    {
+      "id": "T001",
+      "phase": "COMBAT",
+      "condition": "player_health < 30 AND player_near_cover",
+      "tactic": "RUSH - Player is wounded and hiding. Press advantage before they heal.",
+      "formation": "PINCER",
+      "priority": "HIGH",
+      "applicable_bots": [
+        "SCOUT",
+        "FLANKER"
+      ]
+    },
+    {
+      "id": "T002",
+      "phase": "COMBAT",
+      "condition": "player_has_sniper",
+      "tactic": "FLANK - Player is sniping. Use cover and close distance from sides.",
+      "formation": "SPLIT",
+      "priority": "HIGH",
+      "applicable_bots": [
+        "FLANKER"
+      ]
+    },
+    {
+      "id": "T003",
+      "phase": "COMBAT",
+      "condition": "bot_health < 20",
+      "tactic": "RETREAT - Bot is heavily damaged. Fall back to cover and wait for reinforcement.",
+      "formation": "DEFENSIVE",
+      "priority": "CRITICAL",
+      "applicable_bots": [
+        "ANY"
+      ]
+    },
+    {
+      "id": "T004",
+      "phase": "SCOUTING",
+      "condition": "player_unseen_time > 10",
+      "tactic": "SEARCH - Player location unknown. Spread out and sweep sectors.",
+      "formation": "LINE",
+      "priority": "MEDIUM",
+      "applicable_bots": [
+        "SCOUT"
+      ]
+    },
+    {
+      "id": "T005",
+      "phase": "COMBAT",
+      "condition": "player_reloading",
+      "tactic": "PUSH - Player is reloading. Close in for attack.",
+      "formation": "ASSAULT",
+      "priority": "HIGH",
+      "applicable_bots": [
+        "ASSAULT"
+      ]
+    },
+    {
+      "id": "T006",
+      "phase": "DEFENSE",
+      "condition": "base_under_attack",
+      "tactic": "DEFEND - Return to base and form defensive perimeter.",
+      "formation": "CIRCLE",
+      "priority": "CRITICAL",
+      "applicable_bots": [
+        "HEAVY",
+        "ASSAULT"
+      ]
+    },
+    {
+      "id": "T007",
+      "phase": "COMBAT",
+      "condition": "player_using_explosives",
+      "tactic": "SCATTER - Player using area of effect weapons. Increase spacing.",
+      "formation": "LOOSE",
+      "priority": "HIGH",
+      "applicable_bots": [
+        "ANY"
+      ]
+    },
+    {
+      "id": "T008",
+      "phase": "RESOURCE",
+      "condition": "ammo_low",
+      "tactic": "SCAVENGE - Fall back to secure ammo caches.",
+      "formation": "PAIR",
+      "priority": "MEDIUM",
+      "applicable_bots": [
+        "ANY"
+      ]
+    },
+    {
+      "id": "T009",
+      "phase": "COMBAT",
+      "condition": "player_cornered",
+      "tactic": "PIN DOWN - Player has no escape. Suppress and eliminate.",
+      "formation": "V_SHAPE",
+      "priority": "HIGH",
+      "applicable_bots": [
+        "ASSAULT",
+        "HEAVY"
+      ]
+    },
+    {
+      "id": "T010",
+      "phase": "DEFENSE",
+      "condition": "chokepoint_breached",
+      "tactic": "FALL_BACK - Primary defense lost. Retreat to secondary line.",
+      "formation": "ECHELON",
+      "priority": "HIGH",
+      "applicable_bots": [
+        "HEAVY"
+      ]
+    },
+    {
+      "id": "T011",
+      "phase": "SCOUTING",
+      "condition": "suspected_ambush",
+      "tactic": "PROBE - Send single scout ahead while main force provides overwatch.",
+      "formation": "OVERWATCH",
+      "priority": "MEDIUM",
+      "applicable_bots": [
+        "SCOUT",
+        "SNIPER"
+      ]
+    },
+    {
+      "id": "T012",
+      "phase": "COMBAT",
+      "condition": "outnumbered",
+      "tactic": "GUERRILLA - Hit and run tactics. Avoid sustained firefights.",
+      "formation": "DISPERSED",
+      "priority": "HIGH",
+      "applicable_bots": [
+        "FLANKER",
+        "SCOUT"
+      ]
+    },
+    {
+      "id": "T013",
+      "phase": "COMBAT",
+      "condition": "player_stationary",
+      "tactic": "ARTILLERY - Player not moving. Use grenades or heavy weapons.",
+      "formation": "SUPPORT",
+      "priority": "MEDIUM",
+      "applicable_bots": [
+        "HEAVY"
+      ]
+    },
+    {
+      "id": "T014",
+      "phase": "DEFENSE",
+      "condition": "vip_exposed",
+      "tactic": "BODYGUARD - VIP in danger. Form physical barrier around objective.",
+      "formation": "SHIELD",
+      "priority": "CRITICAL",
+      "applicable_bots": [
+        "HEAVY",
+        "ASSAULT"
+      ]
+    },
+    {
+      "id": "T015",
+      "phase": "RESOURCE",
+      "condition": "health_pack_nearby AND bot_health < 50",
+      "tactic": "RECOVER - Secure local health resource.",
+      "formation": "COVER",
+      "priority": "HIGH",
+      "applicable_bots": [
+        "ANY"
+      ]
+    },
+    {
+      "id": "T016",
+      "phase": "COMBAT",
+      "condition": "player_charging",
+      "tactic": "KITE - Player advancing aggressively. Fall back while firing.",
+      "formation": "RETREATING_LINE",
+      "priority": "HIGH",
+      "applicable_bots": [
+        "ASSAULT"
+      ]
+    },
+    {
+      "id": "T017",
+      "phase": "SCOUTING",
+      "condition": "high_ground_available",
+      "tactic": "SECURE_VANTAGE - Take high ground for better visibility.",
+      "formation": "WEDGE",
+      "priority": "MEDIUM",
+      "applicable_bots": [
+        "SNIPER"
+      ]
+    },
+    {
+      "id": "T018",
+      "phase": "COMBAT",
+      "condition": "crossfire_setup",
+      "tactic": "CROSSFIRE - Position forces at 90 degree angles to target.",
+      "formation": "L_SHAPE",
+      "priority": "HIGH",
+      "applicable_bots": [
+        "ASSAULT",
+        "FLANKER"
+      ]
+    },
+    {
+      "id": "T019",
+      "phase": "DEFENSE",
+      "condition": "flank_exposed",
+      "tactic": "REFUSE_FLANK - Shift forces to protect vulnerable side.",
+      "formation": "HOOK",
+      "priority": "HIGH",
+      "applicable_bots": [
+        "ASSAULT"
+      ]
+    },
+    {
+      "id": "T020",
+      "phase": "EMERGENCY",
+      "condition": "squad_wiped",
+      "tactic": "SURVIVE - Last man standing. Evade and wait for respawns.",
+      "formation": "LONE_WOLF",
+      "priority": "CRITICAL",
+      "applicable_bots": [
+        "ANY"
+      ]
+    },
+    {
+      "id": "BV001",
+      "phase": "COMBAT",
+      "condition": "player_aggressive AND player_health > 60",
+      "tactic": "KITE - Player is aggressive with high health. Maintain distance, fire while retreating. Do NOT engage head-on. Let the player waste ammo chasing.",
+      "formation": "RETREATING_LINE",
+      "priority": "HIGH",
+      "applicable_bots": [
+        "ANY"
+      ]
+    },
+    {
+      "id": "BV002",
+      "phase": "COMBAT",
+      "condition": "player_camping",
+      "tactic": "PINCER - Player is stationary/camping. Surround from multiple angles simultaneously. At least 2 bots must approach from different compass directions.",
+      "formation": "PINCER",
+      "priority": "HIGH",
+      "applicable_bots": [
+        "FLANKER",
+        "SCOUT"
+      ]
+    },
+    {
+      "id": "BV003",
+      "phase": "COMBAT",
+      "condition": "player_dodging AND player_aggressive",
+      "tactic": "PREDICT - Player dodges frequently while attacking. Use area denial. Form triangle around predicted player path. Cut off escape routes rather than chasing.",
+      "formation": "TRIANGLE",
+      "priority": "HIGH",
+      "applicable_bots": [
+        "ANY"
+      ]
+    },
+    {
+      "id": "BV004",
+      "phase": "RESOURCE",
+      "condition": "player_health < 40",
+      "tactic": "DENY_HEALING - Player is wounded. Send fastest bot to intercept nearest health pack BEFORE the player reaches it. Other bots maintain pressure but do not overcommit.",
+      "formation": "INTERCEPT",
+      "priority": "CRITICAL",
+      "applicable_bots": [
+        "SCOUT",
+        "FLANKER"
+      ]
+    },
+    {
+      "id": "BV005",
+      "phase": "COMBAT",
+      "condition": "player_health < 25",
+      "tactic": "EXECUTE - Player is critically wounded. ALL units converge on player position immediately. Maximum aggression. End the fight NOW before player recovers.",
+      "formation": "CONVERGE",
+      "priority": "CRITICAL",
+      "applicable_bots": [
+        "ANY"
+      ]
+    },
+    {
+      "id": "BV006",
+      "phase": "COMBAT",
+      "condition": "bot_health_avg < 40 AND player_health > 70",
+      "tactic": "GUERRILLA - Squad is weakened against healthy player. Hit-and-run. One bot fires then retreats while another repositions. NEVER commit to sustained firefight. Preserve remaining forces.",
+      "formation": "DISPERSED",
+      "priority": "HIGH",
+      "applicable_bots": [
+        "ANY"
+      ]
+    },
+    {
+      "id": "BV007",
+      "phase": "COMBAT",
+      "condition": "outnumbered",
+      "tactic": "LAST_STAND - Few bots remain. Group together near cover. Focus fire on player from protected position. Make the player come to you.",
+      "formation": "DEFENSIVE_CLUSTER",
+      "priority": "CRITICAL",
+      "applicable_bots": [
+        "ANY"
+      ]
+    },
+    {
+      "id": "BV008",
+      "phase": "RESOURCE",
+      "condition": "ammo_low",
+      "tactic": "RESUPPLY - Low ammo across squad. Nearest bot to ammo_cache should collect while others provide cover. Do NOT waste remaining ammo on long-range shots.",
+      "formation": "ESCORT",
+      "priority": "HIGH",
+      "applicable_bots": [
+        "ANY"
+      ]
+    }
+  ]
+}

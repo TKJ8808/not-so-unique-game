@@ -1,0 +1,9 @@
+{
+    "proximity": 1.2,
+    "health": 0.5,
+    "ammo": 0.3,
+    "cover": 0.8,
+    "resource": 1.0,
+    "aggression": 0.4,
+    "accuracy": 0.7
+}

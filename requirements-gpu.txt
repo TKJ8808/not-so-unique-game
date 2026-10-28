@@ -1,0 +1,20 @@
+# CUDA build of llama-cpp-python for the brain server's LLM commander.
+# Tested on: Windows 11, RTX 4060 Laptop (8 GB), NVIDIA driver with CUDA 12.x, Python 3.11.9.
+#
+# Install AFTER requirements.txt (it replaces the CPU build of llama-cpp-python):
+#   .\.venv\Scripts\python.exe -m pip install --force-reinstall --no-deps --only-binary=:all: -r requirements-gpu.txt
+# Stop the server first: Windows cannot overwrite llama.dll while a process has it loaded.
+#
+# Notes:
+# - brain/llm/engine.py::_add_cuda_dll_dirs() puts site-packages\nvidia\cuda_runtime\bin and
+#   nvidia\cublas\bin on the DLL search path and PATH before importing llama_cpp. Without that,
+#   llama.dll fails to load.
+# - flash_attn=True is required with this wheel on this GPU. Without it, Qwen2 on CUDA produces
+#   garbage ("GGGG...", "!!!!") and grammar decoding aborts with
+#   GGML_ASSERT ... !grammar->stacks.empty().
+# - Check GPU offload:  .\.venv\Scripts\python.exe -m tools.llm_gpu_probe
+# - The CPU build that this replaces is backed up in data\backup\llama_cpp_cpu_0.2.77.
+--extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cu121
+llama-cpp-python==0.2.77
+nvidia-cuda-runtime-cu12==12.1.105
+nvidia-cublas-cu12==12.1.3.1

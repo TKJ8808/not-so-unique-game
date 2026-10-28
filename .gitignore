@@ -1,0 +1,73 @@
+# ---------------------------------------------------------------
+# Python
+# ---------------------------------------------------------------
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+.venv/
+venv/
+env/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# ---------------------------------------------------------------
+# Secrets / credentials (never commit)
+# ---------------------------------------------------------------
+.env
+.env.*
+*.key
+*.pem
+ai_keys.json
+ue5_api_key
+
+# ---------------------------------------------------------------
+# Runtime data, logs, local models
+# Root-level only: brain/data/ holds required JSON and IS tracked.
+# ---------------------------------------------------------------
+/data/
+/logs/
+models/*.gguf
+*.log
+*.db
+*.db-wal
+*.db-shm
+vector_store.json
+leaderboard.json
+traceback.txt
+
+# ---------------------------------------------------------------
+# Build outputs (pygbag and others)
+# ---------------------------------------------------------------
+build/
+dist/
+.dist/
+*-pygbag.???
+
+# ---------------------------------------------------------------
+# Editors / OS
+# ---------------------------------------------------------------
+.vs/
+.vscode/
+.idea/
+*.swp
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# ---------------------------------------------------------------
+# Unreal Engine project: not part of this repo (pygame game only)
+# ---------------------------------------------------------------
+/ElderRIng 5.8/
+
+# Generated IDE project files
+*.sln
+*.slnx
+*.suo
+*.opensdf
+*.sdf
+*.VC.db
+*.VC.opendb
