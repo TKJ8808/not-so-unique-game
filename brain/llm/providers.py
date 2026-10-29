@@ -16,41 +16,38 @@ ladder when a server refuses a mode: strict JSON schema -> non-strict JSON schem
 object mode -> prompt only. Whatever comes back is still validated by
 brain/llm/commander.py::validate_output, so a weaker mode costs validity, never safety.
 
-API keys come from an explicit argument, an environment variable, or data/llm_api_key. They
-are sent only in request headers and never logged or included in error messages.
+API keys are always supplied by the player (the desktop menu, or the player's hello message to
+the brain server). They are never read from environment variables or server files, are sent
+only in request headers, and are never logged or included in error messages.
 """
 from __future__ import annotations
 
 import copy
 import json
 import logging
-import os
 import re
 import threading
 import time
 from urllib.parse import urlparse
 
 log = logging.getLogger("brain.llm")
-ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-KEY_FILE = os.path.join(ROOT, "data", "llm_api_key")
 
-# name -> provider kind, base URL, environment variable for the key
+# name -> provider kind and base URL
 PRESETS: dict[str, dict] = {
-    "openai": {"kind": "openai", "base_url": "https://api.openai.com/v1", "key_env": "OPENAI_API_KEY"},
-    "gemini": {"kind": "openai", "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
-               "key_env": "GEMINI_API_KEY"},
-    "groq": {"kind": "openai", "base_url": "https://api.groq.com/openai/v1", "key_env": "GROQ_API_KEY"},
-    "openrouter": {"kind": "openai", "base_url": "https://openrouter.ai/api/v1", "key_env": "OPENROUTER_API_KEY"},
-    "together": {"kind": "openai", "base_url": "https://api.together.xyz/v1", "key_env": "TOGETHER_API_KEY"},
-    "deepseek": {"kind": "openai", "base_url": "https://api.deepseek.com/v1", "key_env": "DEEPSEEK_API_KEY"},
-    "mistral": {"kind": "openai", "base_url": "https://api.mistral.ai/v1", "key_env": "MISTRAL_API_KEY"},
-    "xai": {"kind": "openai", "base_url": "https://api.x.ai/v1", "key_env": "XAI_API_KEY"},
-    "anthropic": {"kind": "anthropic", "base_url": "https://api.anthropic.com", "key_env": "ANTHROPIC_API_KEY"},
+    "openai": {"kind": "openai", "base_url": "https://api.openai.com/v1"},
+    "gemini": {"kind": "openai", "base_url": "https://generativelanguage.googleapis.com/v1beta/openai"},
+    "groq": {"kind": "openai", "base_url": "https://api.groq.com/openai/v1"},
+    "openrouter": {"kind": "openai", "base_url": "https://openrouter.ai/api/v1"},
+    "together": {"kind": "openai", "base_url": "https://api.together.xyz/v1"},
+    "deepseek": {"kind": "openai", "base_url": "https://api.deepseek.com/v1"},
+    "mistral": {"kind": "openai", "base_url": "https://api.mistral.ai/v1"},
+    "xai": {"kind": "openai", "base_url": "https://api.x.ai/v1"},
+    "anthropic": {"kind": "anthropic", "base_url": "https://api.anthropic.com"},
     # local servers (no key needed)
-    "ollama": {"kind": "openai", "base_url": "http://127.0.0.1:11434/v1", "key_env": None},
-    "lmstudio": {"kind": "openai", "base_url": "http://127.0.0.1:1234/v1", "key_env": None},
-    "llamacpp": {"kind": "openai", "base_url": "http://127.0.0.1:8080/v1", "key_env": None},
-    "vllm": {"kind": "openai", "base_url": "http://127.0.0.1:8001/v1", "key_env": None},
+    "ollama": {"kind": "openai", "base_url": "http://127.0.0.1:11434/v1"},
+    "lmstudio": {"kind": "openai", "base_url": "http://127.0.0.1:1234/v1"},
+    "llamacpp": {"kind": "openai", "base_url": "http://127.0.0.1:8080/v1"},
+    "vllm": {"kind": "openai", "base_url": "http://127.0.0.1:8001/v1"},
 }
 LADDER = ["json_schema_strict", "json_schema", "json_object", "none"]
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
@@ -61,20 +58,13 @@ class ProviderError(RuntimeError):
 
 
 # ------------------------------------------------------------------ helpers
-def resolve_key(api_key: str | None = None, key_env: str | None = None, key_file: str = KEY_FILE) -> str | None:
-    if api_key:
-        return api_key.strip()
-    if key_env and os.environ.get(key_env):
-        return os.environ[key_env].strip()
-    if key_file and os.path.exists(key_file):
-        with open(key_file, "r", encoding="utf-8") as fh:
-            k = fh.read().strip()
-        return k or None
-    return None
-
-
 def is_third_party(base_url: str) -> bool:
     return (urlparse(base_url).hostname or "") not in LOCAL_HOSTS
+
+
+# Presets a player may choose when sending their own key to the brain server. Only fixed public
+# endpoints: the server never connects to a URL a player supplies.
+CLOUD_PRESETS = frozenset(n for n, p in PRESETS.items() if is_third_party(p["base_url"]))
 
 
 BOT_KEY = "bot_"
@@ -266,7 +256,7 @@ class AnthropicEngine:
         if not model:
             raise ValueError("a model name is required (llm_model / --model)")
         if not api_key:
-            raise ValueError("an Anthropic API key is required (ANTHROPIC_API_KEY or data/llm_api_key)")
+            raise ValueError("an Anthropic API key is required (the player enters it)")
         self.base_url = base_url.rstrip("/")
         self.model = model
         self.model_name = model
@@ -312,9 +302,9 @@ class AnthropicEngine:
 # ------------------------------------------------------------------ factory
 def make_engine(provider: str = "local", preset: str | None = None, base_url: str | None = None,
                 model: str | None = None, model_path: str | None = None, api_key: str | None = None,
-                api_key_env: str | None = None, timeout_s: float = 6.0, temperature: float = 0.2,
-                structured: str = "auto", key_file: str = KEY_FILE):
-    """Build an engine from settings. provider: local | openai | anthropic, or a preset name."""
+                timeout_s: float = 6.0, temperature: float = 0.2, structured: str = "auto"):
+    """Build an engine. provider: local | openai | anthropic, or a preset name.
+    api_key is the player's own key; cloud providers fail without one."""
     if provider in PRESETS and provider not in ("openai", "anthropic"):
         preset, provider = provider, PRESETS[provider]["kind"]
     if preset and preset not in PRESETS:
@@ -326,7 +316,7 @@ def make_engine(provider: str = "local", preset: str | None = None, base_url: st
         from brain.llm.engine import LlamaEngine
         return LlamaEngine(model_path, temperature=temperature)
     url = base_url or p.get("base_url")
-    key = resolve_key(api_key, api_key_env or p.get("key_env"), key_file if is_third_party(url or "") else "")
+    key = (api_key or "").strip() or None
     if provider == "anthropic":
         return AnthropicEngine(model, key, base_url=url or PRESETS["anthropic"]["base_url"], timeout_s=timeout_s,
                                temperature=temperature)
@@ -334,8 +324,7 @@ def make_engine(provider: str = "local", preset: str | None = None, base_url: st
         if not url:
             raise ValueError("llm_base_url or a preset is required")
         if is_third_party(url) and not key:
-            raise ValueError(f"no API key for {preset or url}: set {p.get('key_env') or 'llm_api_key_env'} "
-                             "or run python -m tools.llm_connect --ask-key --save")
+            raise ValueError(f"no API key for {preset or url}: the player must enter their own key")
         return OpenAICompatEngine(url, model, api_key=key, timeout_s=timeout_s, temperature=temperature,
                                   structured=structured, preset=preset)
     raise ValueError(f"unknown llm provider {provider!r}")

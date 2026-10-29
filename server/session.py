@@ -138,13 +138,16 @@ class Hub:
 
 class MatchSession:
     def __init__(self, hub: Hub, role: str, frame: WorldFrame, anon_id: str | None, client_version: str,
-                 legacy: bool = False):
+                 engine=None):
+        """engine: the player's own LLM engine (built from hello.llm with their key), or None to use
+        the server's model if it has one. It is held in memory only and dropped on close."""
         self.hub = hub
         self.role = role
         self.frame = frame
         self.anon_id = anon_id
         self.client_version = client_version
-        self.legacy = legacy
+        self.engine = engine
+        self.llm_ok = False
         self.session_id = f"s{next(_session_ids)}_{uuid.uuid4().hex[:8]}"
         self.identity = anon_id if role == "web" else None
         self.brain: MatchBrain | None = None
@@ -254,9 +257,13 @@ class MatchSession:
                                      msg.level, self.client_version)
         self.hub.counters["matches_started"] += 1
         sch = self.hub.scheduler
-        third_party = bool(sch and getattr(sch.engine, "third_party", False))
-        privacy_ok = (self.role != "web" or not third_party or self.hub.settings.llm_allow_third_party_for_web)
-        self.llm_ok = bool(sch and privacy_ok and sch.register(self.match_id))
+        if self.engine is not None:
+            # the player's own key and provider: their choice where their match state goes
+            self.llm_ok = bool(sch and sch.register(self.match_id, shared=False))
+        else:
+            third_party = bool(sch and getattr(sch.engine, "third_party", False))
+            privacy_ok = (self.role != "web" or not third_party or self.hub.settings.llm_allow_third_party_for_web)
+            self.llm_ok = bool(sch and privacy_ok and sch.register(self.match_id, shared=True))
         if sch and self.llm_ok:
             sch.set_roster(self.match_id, self._roster_key())
         self.pending_plan = res.get("plan")
@@ -395,9 +402,6 @@ class MatchSession:
         m = dict(plan_msg)
         m.update({"type": "plan", "roles": roles, "policy_version": self.hub.policy_store.policy.version,
                   "blackboard": {"Strategy": plan_msg["plan_id"], "Roles": roles}})
-        if self.legacy:
-            text = f"> PLAN: {plan_msg['plan_id']} vs {plan_msg['archetype']['label'] or 'unknown player'}"
-            return {"type": "ai_persona", "text": text, "color": [80, 200, 255]}
         return m
 
     def _client_target(self, bot_id, x: float, z: float) -> list[float]:
@@ -421,10 +425,6 @@ class MatchSession:
                 changed.append((oid, o))
         if not changed:
             return []
-        if self.legacy:
-            return [{"type": "bot_order", "bot_id": str(o.bot_id), "action": o.action, "order_id": oid,
-                     "target_position": dict(zip("xyz", self._client_target(o.bot_id, *o.target)))}
-                    for oid, o in changed]
         return [{"type": "orders", "window_id": self.brain.window_idx, "source": source,
                  "orders": [{"order_id": oid, "bot_id": str(o.bot_id), "action": o.action, "role": o.role,
                              "target_pos": self._client_target(o.bot_id, *o.target), "hold": o.hold,
@@ -488,7 +488,8 @@ class MatchSession:
                             doctrine=matching_doctrine(self.hub.rules, game_state),
                             history=self.hub.history.query(b.x), recent_lines=list(self.recent_broadcasts),
                             tone=TONES[(b.window_idx + len(self.recent_broadcasts)) % len(TONES)])
-        self.hub.scheduler.submit(LLMRequest(self.match_id, b.window_idx, self._roster_key(), ctx))
+        self.hub.scheduler.submit(LLMRequest(self.match_id, b.window_idx, self._roster_key(), ctx,
+                                             engine=self.engine))
 
     def on_llm_result(self, window_id: int, result, meta: dict) -> list[dict]:
         with self._lock:
@@ -500,8 +501,7 @@ class MatchSession:
             # a broadcast that repeats a recent one is dropped (the orders still apply)
             if result.broadcast and not any(similar_line(result.broadcast, s) for s in self.recent_broadcasts):
                 self.recent_broadcasts.append(result.broadcast)
-                out.append({"type": "ai_persona", "text": f"> COMMANDER: {result.broadcast}", "color": [255, 100, 50]}
-                           if self.legacy else {"type": "broadcast", "text": result.broadcast})
+                out.append({"type": "broadcast", "text": result.broadcast})
             orders = self.brain._orders(self.last_t)
             merged, source = self._merge(orders, self.last_t)
             out += self._order_messages(merged, self.last_t, source, force=True)
@@ -544,3 +544,14 @@ class MatchSession:
         with self._lock:
             if self.brain is not None:
                 self._match_end(outcome, None)
+            self.drop_engine()
+
+    def drop_engine(self) -> None:
+        """Forget the player's engine (and with it their key)."""
+        eng, self.engine = self.engine, None
+        client = getattr(eng, "_client", None)
+        if client is not None:
+            try:
+                client.close()
+            except Exception:  # noqa: BLE001 - closing an HTTP client must never break shutdown
+                pass

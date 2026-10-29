@@ -3,9 +3,9 @@
 **Server:** `server/app.py` (start with `startserver.bat` or `uvicorn server.app:app --host 127.0.0.1 --port 8000`)
 **Message models:** `brain/protocol.py` (pydantic; anything not listed here is ignored)
 **Session logic:** `server/session.py`
-**Status:** implemented and covered by `tests/test_server.py`; examples below were captured from a real run with `python -m tools.protocol_examples ue5`.
+**Status:** implemented and covered by `tests/test_server.py`; examples below were captured from a real run with `python -m tools.protocol_examples`.
 
-The protocol connects a game client (Pygame web build, UE5, or the headless simulator) to the shared brain. The client sends what it observes; the brain picks a counter plan every decision window (LinUCB) and sends per-bot orders. Bots always move and fight locally, so the network only affects how fresh the orders are, never how smoothly bots move.
+The protocol connects a game client (the Pygame desktop client, its browser build, or the headless simulator) to the shared brain. The client sends what it observes; the brain picks a counter plan every decision window (LinUCB) and sends per-bot orders. Bots always move and fight locally, so the network only affects how fresh the orders are, never how smoothly bots move.
 
 ---
 
@@ -13,14 +13,13 @@ The protocol connects a game client (Pygame web build, UE5, or the headless simu
 
 | Endpoint | Who | Purpose |
 |---|---|---|
-| `WS /v1/ws` | web, ue5, sim | Protocol v1 (this document) |
+| `WS /v1/ws` | web, desktop, sim | Protocol v1 (this document) |
 | `POST /v1/consent` | web | `{"anon_id": "<uuid4>", "consent_version": "2026-10-v1"}` returns `{"token": "...", "expires_in_s": 2592000}` |
 | `POST /v1/data/delete` | web | `{"token": "..."}` deletes that player's stored matches, windows and events |
 | `GET /v1/health` | anyone | `{"ok": true, "protocol": 1}` |
-| `WS /ws` | current UE5 NeuralAIComponent | Legacy shim (section 9), local machine only |
 | `GET /admin`, `/admin/status`, `/admin/logs`, `POST /admin/policy/{freeze,unfreeze,rollback}` | you | Local machine only, header `X-Admin-Key` (value in `data/admin.key`) |
 
-Only `/v1/*` is meant to be reachable through a tunnel. Admin routes and `/ws` refuse any request that is not a direct loopback connection, including requests that carry proxy headers (Cloudflare adds them).
+Only `/v1/*` is meant to be reachable from the internet. Admin routes refuse any request that is not a direct loopback connection, including requests that carry proxy headers (Cloudflare adds them).
 
 ---
 
@@ -43,13 +42,12 @@ Every position you send or receive is in **your own frame**, declared once in `h
 
 | Client | `units_per_meter` | `up_axis` | Ground plane |
 |---|---|---|---|
-| Pygame / web build | 1.0 | `"y"` | x, z |
-| UE5 | 100.0 (centimeters) | `"z"` | X, Y |
+| Pygame desktop / web build / simulator | 1.0 | `"y"` | x, z |
 
-- **Brain frame:** meters, y up. For Z-up clients the brain uses `x = X/100`, `z = Y/100`, `y = Z/100`, and converts back on output. Tactical distances (flank offsets, retreat distances) are defined in meters, so they come out at the right scale in UE5 (an 18 m flank is 1,800 cm).
+- **Brain frame:** meters, y up. Other frames are accepted too: `units_per_meter` scales every position, and `"up_axis": "z"` maps a Z-up client as `x = X/u`, `z = Y/u`, `y = Z/u`, converting back on output. Tactical distances (flank offsets, retreat distances) are defined in meters, so they come out at the right scale in any frame.
 - **Yaw (degrees):**
   - Y-up clients: forward = (sin yaw, -cos yaw) on (x, z), the Pygame convention.
-  - Z-up clients: send the UE yaw as is (0 = +X, 90 = +Y); the server adds 90 internally.
+  - Z-up clients: send yaw with 0 = +X and 90 = +Y; the server adds 90 internally.
 - **Velocity:** client units per second, same frame. If you send zero, the server estimates it from successive positions.
 - **Order heights:** order targets keep the bot's own last reported height on the up axis, so navigation projection works as usual.
 - **Time `t`:** seconds since match start on your clock, increasing within a match. The server only compares times inside one match.
@@ -62,19 +60,20 @@ Every position you send or receive is in **your own frame**, declared once in `h
 | Role | Credential in `hello` | Extra checks |
 |---|---|---|
 | `web` | `token` from `POST /v1/consent` (HMAC, 30 days) | `Origin` header must be in `allowed_origins` (`data/server_config.json`) |
-| `ue5` | `api_key` = contents of `data/ue5_api_key` | none |
-| `desktop` | `api_key` = contents of `data/ue5_api_key` | none. The Pygame desktop client (`python -m client`) with a human player |
-| `sim` | `api_key` = contents of `data/ue5_api_key` | none. Scripted simulated players (mock clients, `python -m client --autoplay`) |
+| `desktop` | `api_key` = contents of `data/client_api_key` | none. The Pygame desktop client (`python -m client`) with a human player, on a machine you control |
+| `sim` | `api_key` = contents of `data/client_api_key` | none. Scripted simulated players (mock clients, `python -m client --autoplay`) |
 
-The role is stored with every match (`data/brain.db`, table `matches`), so analyses can separate human play (`web`, `desktop`, `ue5`) from scripted play (`sim`).
+`data/client_api_key` is one shared secret for trusted machines (it was called `data/ue5_api_key` before 2026-10-29; the server renames the old file). Never ship it in a build you give to players: public players use the consent token (`--role web` on the desktop).
+
+The role is stored with every match (`data/brain.db`, table `matches`), so analyses can separate human play (`web`, `desktop`) from scripted play (`sim`).
 
 | Limit | Value |
 |---|---|
 | Message size | 64 KB (larger: `error` `too_large`) |
-| Message rate per connection | web and desktop 20/s (burst 40); ue5 300/s; sim 5000/s (above: `error` `rate_limited`) |
+| Message rate per connection | web and desktop 20/s (burst 40); sim 5000/s (above: `error` `rate_limited`) |
 | Consent tokens per IP | 10 per hour (HTTP 429) |
 | Concurrent matches | 20 (above: `error` `server_full`) |
-| Matches using the LLM at once | 4 (others get template orders; `match_ack.llm` is false) |
+| Matches using the server's own model at once | 4 (others get template orders; `match_ack.llm` is false). Matches with the player's own key (`hello.llm`) do not count |
 | Invalid or rejected messages | connection closed after 50 |
 | Events per batch / bots per state / cover points | 400 / 16 / 4,000 |
 
@@ -87,11 +86,22 @@ Origin is checked to stop other web pages from using a player's token. It is not
 ### hello
 
 ```json
-{"type": "hello", "protocol": 1, "role": "ue5", "api_key": "<data/ue5_api_key>",
- "client_version": "elderring-0.3", "world": {"units_per_meter": 100.0, "up_axis": "z"}}
+{"type": "hello", "protocol": 1, "role": "web", "token": "<token from /v1/consent>",
+ "client_version": "web-1", "world": {"units_per_meter": 1.0, "up_axis": "y"},
+ "llm": {"preset": "openai", "model": "<model name>", "api_key": "<the player's own key>"}}
 ```
 
-Web clients send `"role": "web", "token": "<token>"` instead of `api_key`. Optional: `"resume_session": "<session_id>"`.
+Desktop and sim clients send `"role": "desktop"` (or `"sim"`) and `"api_key": "<data/client_api_key>"` instead of `token`. Optional: `"resume_session": "<session_id>"`.
+
+**`llm` (optional): the player's own model.** The server commands this player's bots with that model, billed to the player's key:
+
+| Field | Notes |
+|---|---|
+| `preset` | A fixed cloud provider: `openai`, `gemini`, `anthropic`, `groq`, `openrouter`, `together`, `deepseek`, `mistral`, `xai`. Local servers and custom URLs are refused, so the server never connects to an address a player chose |
+| `model` | The model name as the provider lists it |
+| `api_key` | Up to 400 characters. Kept in memory for this session only (dropped when the session closes, or 30 s after a disconnect); never stored, logged or sent anywhere except that provider |
+
+Without `llm`, the bots use the server's own model if the operator set one up (a local model, no key), else template orders. The server operator never supplies cloud API keys.
 
 ### match_start
 
@@ -105,17 +115,17 @@ Web clients send `"role": "web", "token": "<token>"` instead of `api_key`. Optio
 | `roster` | list of `{bot_id, type, max_hp}`, 1–16 | `max_hp` must be the bot's real maximum health |
 | `cover_points` | list of `[x, y, z]`, up to 4,000 | Spots next to walls or low cover. Used by AMBUSH, SUPPRESS, BAIT, ZONE and RELIEF plans |
 | `contested` | list of `[x, y, z]`, up to 64 | Zones worth holding (ZONE_DENIAL) |
-| `world_bounds` | `[[x, y, z], [x, y, z]]`, optional | Two opposite corners of the playable area. **UE5 should send this**; without it targets are only loosely clamped |
+| `world_bounds` | `[[x, y, z], [x, y, z]]`, optional | Two opposite corners of the playable area. Default (0,0,0)–(800,0,600); clients with another map size should send it, or targets are only loosely clamped |
 
-Example (UE5, trimmed):
+Example (Pygame frame, trimmed):
 
 ```json
 {"type": "match_start", "match_id": "sim-4", "level": 1, "map_seed": 4, "round_duration": 45.0,
  "player_max_hp": 100,
  "roster": [{"bot_id": "0", "type": "BOT", "max_hp": 80}, {"bot_id": "1", "type": "BOT", "max_hp": 80}],
- "cover_points": [[40312.5, 18233.333, 0.0], [39900.0, 18750.0, 0.0]],
- "contested": [[19062.5, 28750.0, 0.0]],
- "world_bounds": [[0.0, 0.0, 0.0], [80000.0, 60000.0, 0.0]]}
+ "cover_points": [[403.125, 0.0, 182.333], [399.0, 0.0, 187.5]],
+ "contested": [[190.625, 0.0, 287.5]],
+ "world_bounds": [[0.0, 0.0, 0.0], [800.0, 0.0, 600.0]]}
 ```
 
 ### state (10 Hz)
@@ -133,10 +143,10 @@ Example (UE5, trimmed):
 
 ```json
 {"type": "state", "t": 0.1,
- "player": {"pos": [49906.814, 45660.881, 0.0], "vel": [1112.621, 449.528, 0.0], "yaw": 292.0,
+ "player": {"pos": [499.068, 0.0, 456.609], "vel": [11.126, 0.0, 4.495], "yaw": 22.0,
             "pitch": 0.0, "hp": 100, "near_cover": false},
- "bots": [{"id": "0", "pos": [19873.135, 17776.237, 0.0], "hp": 80, "ammo": 20, "alive": true}],
- "pickups": [{"ptype": "ammo", "pos": [69517.183, 48654.165, 0.0]}]}
+ "bots": [{"id": "0", "pos": [198.731, 0.0, 177.762], "hp": 80, "ammo": 20, "alive": true}],
+ "pickups": [{"ptype": "ammo", "pos": [695.172, 0.0, 486.542]}]}
 ```
 
 ### events (batched, about every 250 ms)
@@ -192,8 +202,17 @@ Report what happened to an order's move request:
 ### welcome
 
 ```json
-{"type": "welcome", "session_id": "s3_1a2b3c4d", "protocol": 1, "policy_version": 15, "resumed": false, "llm": true}
+{"type": "welcome", "session_id": "s3_1a2b3c4d", "protocol": 1, "policy_version": 15, "resumed": false,
+ "llm": true, "llm_source": "player_key"}
 ```
+
+| Field | Meaning |
+|---|---|
+| `llm` | A language model can command this session's bots |
+| `llm_source` | `player_key` (the model in `hello.llm`), `server` (the server's own model), or `null` |
+| `llm_error` | Only when `hello.llm` was refused (unknown provider, missing model, player keys turned off). The connection still works with the server's model or template orders |
+
+A wrong key is not detected at connect time (that would cost the player a request). The provider then refuses each request and the bots keep their template orders.
 
 ### match_ack
 
@@ -201,7 +220,7 @@ Report what happened to an order's move request:
 {"type": "match_ack", "match_id": "sim-4", "policy_version": 1, "llm": false}
 ```
 
-`llm` is true when this match got one of the LLM slots.
+`llm` is true when this match uses the player's own model, or got one of the server model's slots.
 
 ### plan (start of every decision window, 20 s by default)
 
@@ -231,7 +250,7 @@ Report what happened to an order's move request:
 ```json
 {"type": "orders", "window_id": 0, "source": "template",
  "orders": [{"order_id": 1, "bot_id": "0", "action": "DEFEND", "role": "DEFENDER",
-             "target_pos": [69517.0, 48654.0, 0.0], "hold": true, "engage_range_m": 45.0, "ttl_s": 6.0}]}
+             "target_pos": [695.17, 0.0, 486.54], "hold": true, "engage_range_m": 45.0, "ttl_s": 6.0}]}
 ```
 
 | Field | Meaning |
@@ -305,35 +324,17 @@ Commander callout from the LLM (at most 100 characters, control sequences remove
   - update LinUCB unless the window was implausible, capped or the policy is frozen;
   - choose the next plan with softmax over the UCB scores.
 - **Every 2 s:** the plan's template generator refreshes orders.
-- **LLM (when enabled):** every 8 s the commander receives the plan, the bots' roles and the battlefield. A per-request grammar forces one order per living bot with actions allowed for its role. Valid answers replace template orders for the rest of the window; anything late or invalid is dropped and templates continue.
+- **LLM (when this session has one):** every 8 s the commander receives the plan, the bots' roles and the battlefield, and asks the player's own model (or the server's). A per-request schema (a grammar for local models) forces one order per living bot with actions allowed for its role. Valid answers replace template orders for the rest of the window; anything late or invalid is dropped and templates continue.
 
 ---
 
-## 9. Legacy shim (`WS /ws`) for the current UE5 component
-
-The current `NeuralAIComponent` keeps working without changes:
-
-| Direction | Message |
-|---|---|
-| in | `{"type": "telemetry", "player": {"x", "y", "z", "health", "ammo", "is_shooting"}}` |
-| in | `{"type": "bot_state", "bot": {"id", "x", "y", "z", "health", "state"}}` |
-| out | `{"type": "bot_order", "bot_id", "action", "order_id", "target_position": {"x", "y", "z"}}` in cm, Z up |
-| out | `{"type": "ai_persona", "text", "color": [r, g, b]}` for plan changes and LLM broadcasts |
-
-**Limits of the shim:**
-- The old messages carry no key events, hits or damage dealt, and the component reports bot health as 100. So the brain sees only damage taken (from health drops) and shot starts (from `is_shooting`).
-- Most behavior features fall back to the population average, and plan rewards are weaker evidence.
-- Use protocol v1 for real data collection. `docs/ue5_integration_guide.md` explains the upgrade.
-
----
-
-## 10. Testing a client
+## 9. Testing a client
 
 ```powershell
 .\.venv\Scripts\python.exe -m uvicorn server.app:app --host 127.0.0.1 --port 8000
-.\.venv\Scripts\python.exe -m tools.mock_ue_client --mode v1       # what a correct UE5 client sends and receives
-.\.venv\Scripts\python.exe -m tools.mock_ue_client --mode legacy   # the current component's format
+.\.venv\Scripts\python.exe -m tools.mock_client                     # role sim (data/client_api_key)
 .\.venv\Scripts\python.exe -m tools.mock_client --role web          # browser path through /v1/consent
-.\.venv\Scripts\python.exe -m tools.protocol_examples ue5           # print real example messages
+.\.venv\Scripts\python.exe -m tools.mock_client --llm openai:<model>  # with your own key (asked, hidden)
+.\.venv\Scripts\python.exe -m tools.protocol_examples               # print real example messages
 .\.venv\Scripts\python.exe -m tools.admin_status                    # server status (policy, LLM, storage)
 ```

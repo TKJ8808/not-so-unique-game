@@ -8,7 +8,7 @@ Copies:
 - data/brain.db through SQLite's online backup API (consistent even while the server writes)
 - data/policies/live/ (policy snapshots and state.json)
 - data/server_config.json, if present
-Secrets (secret.key, admin.key, ue5_api_key) are NOT copied; keep them separately.
+Secrets (secret.key, admin.key, client_api_key) are NOT copied; keep them separately.
 Only folders containing the marker file BACKUP_OK written by this tool are ever removed by --keep.
 
 Nightly at 03:00 with Windows Task Scheduler (run once in a terminal; asks for nothing else):

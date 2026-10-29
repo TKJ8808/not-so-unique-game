@@ -3,12 +3,11 @@
 Brain frame: meters, y up, ground plane (x, z). Yaw in degrees with forward =
 (sin yaw, -cos yaw) on (x, z), matching the Pygame client.
 
-Each client declares its frame in `hello.world`:
-  Pygame: {"units_per_meter": 1.0, "up_axis": "y"}
-  UE5:    {"units_per_meter": 100.0, "up_axis": "z"}   (centimeters, Z up)
-For Z-up clients: x_b = X/u, z_b = Y/u, y_b = Z/u. UE yaw psi (0 = +X, 90 = +Y)
-maps to brain yaw psi + 90. Ground-plane distances and perpendiculars are
-preserved, so meter offsets convert by a single scale factor.
+Each client declares its frame in `hello.world`; the Pygame clients use
+  {"units_per_meter": 1.0, "up_axis": "y"}
+Z-up frames are also accepted: x_b = X/u, z_b = Y/u, y_b = Z/u, and a Z-up yaw
+psi (0 = +X, 90 = +Y) maps to brain yaw psi + 90. Ground-plane distances and
+perpendiculars are preserved, so meter offsets convert by a single scale factor.
 """
 from __future__ import annotations
 
@@ -63,4 +62,3 @@ class WorldFrame:
 
 
 PYGAME = WorldFrame(1.0, "y")
-UE5 = WorldFrame(100.0, "z")

@@ -18,12 +18,10 @@ echo   Adaptive Arena Brain Server v2
 echo ============================================================
 echo.
 echo  Protocol v1:  ws://127.0.0.1:8000/v1/ws   (docs\protocol_v1.md)
-echo  Legacy UE5:   ws://127.0.0.1:8000/ws      (current NeuralAIComponent, localhost only)
 echo  Dashboard:    http://127.0.0.1:8000/admin (key in data\admin.key)
-echo  UE5 API key:  data\ue5_api_key
+echo  Client key:   data\client_api_key         (trusted desktop and sim clients)
+echo  Model keys:   players bring their own (docs\llm_providers.md)
 echo  Logs:         data\logs\server.jsonl
-echo.
-echo  The old server is kept as server\legacy_main.py
 echo.
 
 echo Starting Log Viewer window...

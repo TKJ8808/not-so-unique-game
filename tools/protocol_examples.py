@@ -1,7 +1,6 @@
 """Capture real protocol v1 messages from a short simulated match (no network).
 
-    python -m tools.protocol_examples ue5      # UE5 frame (cm, Z up)
-    python -m tools.protocol_examples pygame   # Pygame frame (m, Y up)
+    python -m tools.protocol_examples          # Pygame frame (m, Y up)
 
 Prints one example of every message type that occurred, as JSON, so the docs show
 exactly what the server sends and accepts.
@@ -9,10 +8,9 @@ exactly what the server sends and accepts.
 from __future__ import annotations
 
 import json
-import sys
 from collections import deque
 
-from brain.coords import PYGAME, UE5
+from brain.coords import PYGAME
 from brain.protocol import parse_client_message
 from server.config import load_settings
 from server.policy_store import PolicyStore
@@ -58,13 +56,13 @@ def _trim(m: dict) -> dict:
 
 def main():
     import tempfile
-    frame = UE5 if (len(sys.argv) < 2 or sys.argv[1] == "ue5") else PYGAME
+    frame = PYGAME
     tmp = tempfile.mkdtemp(prefix="proto_")
     s = load_settings(tmp, bootstrap_policy=None)
     hub = Hub(s, Storage(s.db_path), Secrets(s.data_dir), PolicyStore(s.policy_dir, None), None, [])
-    sess = MatchSession(hub, "ue5" if frame is UE5 else "sim", frame, None, "examples")
+    sess = MatchSession(hub, "sim", frame, None, "examples")
     ws = CaptureWS(sess)
-    c = SimClient(ws, frame, "v1", seed=4, archetype="RUSHER", verbose=False, round_duration=45.0)
+    c = SimClient(ws, frame, seed=4, archetype="RUSHER", verbose=False, round_duration=45.0)
     c.play()
     # one order_result round trip
     first = next(m for m in c.log if m["type"] == "orders")["orders"][0]

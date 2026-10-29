@@ -11,4 +11,6 @@ pydantic>=2.7.0
 httpx==0.28.1
 # Desktop 3D client (renderer_3d.py, client/). Not needed by the server.
 PyOpenGL==3.1.10
+# Desktop client: players' API keys in the system credential store (client/ai_profiles.py). Not needed by the server.
+keyring==25.7.0
 # GPU inference for the LLM commander: see requirements-gpu.txt

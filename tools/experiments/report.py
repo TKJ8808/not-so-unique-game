@@ -615,7 +615,7 @@ def main():
         "window-flow column, so a policy can raise those numbers by avoiding fights. The primary metric (match flow) "
         "multiplies by engagement and does not have this hole; still check the idle-share column.",
         "- Bot movement is the largest single factor (section 4). The deployable policy must be trained and judged "
-        "with the movement the client actually uses (Pygame client: the game's BFS; UE5: NavMesh, closest to A*).",
+        "with the movement the client actually uses (the Pygame client: the game's BFS).",
         "- The covering array guarantees every pair appears, not that every pair is powered. Interactions in "
         "section 3 are hypotheses unless confirmed.",
         "- Only the approaches implemented in code were tested (movement x3, policies x6 with warm starts, "

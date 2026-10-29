@@ -1,11 +1,22 @@
 # Checkpoint: RL-Guided LLM Commander (Adaptive Arena)
 
-**Saved:** 2026-10-24, 01:00
+**Saved:** 2026-10-24, 01:00 (updated 2026-10-29)
 **Deadline:** 2026-10-30
-**Tests:** 73 passed, 1 skipped (`.\.venv\Scripts\python.exe -m pytest -q tests -p no:warnings`)
+**Tests:** 83 passed, 1 skipped (`.\.venv\Scripts\python.exe -m pytest -q tests -p no:warnings`)
 **Simulated matches stored:** 226,080 (`data/experiments.db`, program complete)
 
 This file records the state of the work and how to resume. The previous version (02:20 the same day) is superseded.
+
+> **Update 2026-10-29: Unreal removed, players bring their own model keys, repo on GitHub.**
+> - **Repository:** pushed to `github.com/nirmit7717/Capstone` (`main`). `.gitignore` keeps out `data/`, logs, databases, GGUF models, build outputs and every key file.
+> - **Unreal Engine removed:** the `ElderRIng 5.8` project was deleted, along with the `ue5` role, the legacy `/ws` shim (`server/legacy.py`, `server/legacy_main.py`), `tools/mock_ue_client.py` and `docs/ue5_integration_guide.md`. The protocol still accepts other world frames (scale, Z up).
+> - **Model API keys come only from players:**
+>   - the server reads no keys from environment variables or files (`llm_api_key_env` and `data/llm_api_key` are gone);
+>   - a player sends their cloud model and key in `hello.llm`; the server uses it for that session only, in memory (`docs/llm_providers.md`);
+>   - the server's own model, for players without a key, must be local (GGUF or a local server);
+>   - desktop keys live in Windows Credential Manager (`keyring` 25.7.0); `data/ai_keys.json` is migrated and deleted;
+>   - desktop: `python -m client --mode server --ai <cloud profile id>`; browser: **K** on the consent screen (not yet tried in a real browser).
+> - **Renamed:** `data/ue5_api_key` → `data/client_api_key` (the server renames the old file).
 
 > **Update 2026-10-24, 19:30: report on how the AIs play.** `docs/ai_play_report.md` describes the LLM fighter (1 vs 1), the AI commander and API (cloud) models. The real prompts, schemas, answers and request bodies it quotes are saved in `data/report_examples/`.
 > - **New measurements:**
@@ -90,8 +101,7 @@ This file records the state of the work and how to resume. The previous version 
 ```
 Continue the Adaptive Arena capstone work. Read CHECKPOINT.md in the repo root first and follow
 section 7 "Next steps". Keep the same rules: pin and announce installs; ask me before tunnels,
-publishing, real-player data collection, deleting or resetting data, or git commits; do not modify
-the ElderRIng 5.8 folder.
+publishing, real-player data collection, deleting or resetting data, or git commits.
 ```
 
 ---
@@ -113,14 +123,13 @@ Nothing else needs to run. The experiment program is finished.
 | Research documents (Task 0) | `docs/llm_game_agent_report.md`, `docs/experiment_program.md`, `docs/approach_pairing_and_failure_report.md` | Done. `experiment_program.md` was rewritten on 2026-10-23 as a short factual design; the earlier long draft was never saved |
 | Headless simulator | `sim/` | Done; fast exact BFS (`GridIndex.bfs_path`, test-verified) |
 | Shared brain | `brain/` | Done: features v2, archetypes, 8 plans, reward, LinUCB, MatchBrain, LLM commander, protocol, coordinate frames, safe rule evaluator |
-| Brain server v2 | `server/` | Done: protocol v1, consent, roles `web`/`ue5`/`desktop`/`sim`, limits, storage, live policy store, admin, legacy UE5 shim |
+| Brain server v2 | `server/` | Done: protocol v1, consent, roles `web`/`desktop`/`sim`, players' own model keys (`hello.llm`), limits, storage, live policy store, admin |
 | LLM on GPU | `brain/llm/`, `requirements-gpu.txt` | Done: CUDA llama-cpp-python 0.2.77, `flash_attn=True` required, roster grammar 60/60 valid |
 | Experiment program | `tools/experiments/` | Done; report `docs/report/simulation_results.md` (with the Gate 2 verdict) |
 | Desktop client (Task 12) | `client/`, `python -m client` | Done: real input, OpenGL scene (Renderer3D) or software renderer, HUD with commander panel, offline brain (policy saved in `data/policies/desktop/`) or server mode with local fallback, consent path. Smoke tests in `data/client_smoke/` |
 | Main menu and AI fighters | `client/launcher.py`, `client/arena_app.py`, `client/pilot.py`, `sim/fighters.py`, `docs/arena_modes.md` | Done: 5 modes, any AI per slot (files, local servers, cloud keys), in-menu model test. Smoke test: `python -m tools.menu_smoke` (screens in `data/menu_smoke/`) |
 | LAN party | `client/lan_*.py`, `client/launcher_lan.py`, `docs/lan_multiplayer.md` | Done on one PC: host, discovery, lobby, teams with AIs, prediction and catch-up. Smoke test: `python -m tools.lan_smoke` (results in `data/lan_smoke*/`). Real two-PC test still to do |
 | Browser build (Tasks 2, 13, 14) | `web/main.py`, `client/scene_soft.py`, `client/transport_js.py`, `tools/build_web.py` | Packaged with pygbag 0.9.3 (`.dist/web_src/build/web/`). Tested end to end in headless Chrome (consent, connection, match, pause; about 55–60 FPS). Hand test in real browsers still recommended (`docs/deployment.md` section 3) |
-| UE5 contract | `docs/protocol_v1.md`, `docs/ue5_integration_guide.md`, `tools/mock_ue_client.py` | Done |
 | Operations | `tools/backup.py`, `/admin`, rotating logs | Done |
 | Documentation fixes (Task 16) | see below | Done |
 
@@ -154,7 +163,7 @@ Documentation written or corrected on 2026-10-23:
 | Task | Status | Remaining |
 |---|---|---|
 | 0 Documents | Done | |
-| 1 Repo foundation | Mostly | Git commits wait for approval; pygame stays 2.5.2 on the desktop (pygbag uses pygame-ce in the browser) |
+| 1 Repo foundation | Done | On GitHub since 2026-10-29; pygame stays 2.5.2 on the desktop (pygbag uses pygame-ce in the browser) |
 | 2 Browser spike | Done on paper | ZenGL not attempted (needs a browser to test); software renderer chosen (`docs/deployment.md` section 1) |
 | 3 Headless GameSim | Done | |
 | 4 Protocol v1 + features v2 | Done | |
@@ -164,7 +173,7 @@ Documentation written or corrected on 2026-10-23:
 | 8 Experiments (Gate 2) | Done | Passed vs the designer table everywhere; vs random only with A* (section 5) |
 | 9 Server v2 | Done | |
 | 10 LLM on GPU | Done | |
-| 11 UE5 contract | Done | The UE5 side is the owner's work |
+| 11 UE5 contract | Removed 2026-10-29 | The project is Pygame only |
 | 12 Desktop client | Done | |
 | 13 Browser renderer | Done | About 55–60 FPS in headless Chrome at 1024x576 |
 | 14 Browser build + consent | Done (headless Chrome) | Hand test in target browsers; publishing needs approval |
@@ -199,7 +208,7 @@ Full tables are in `docs/report/simulation_results.md`. The confirmation stage r
 
 ## 6. Waiting for the owner's decision (not done on purpose)
 
-1. **Git commits.** The repository is initialized and nothing is committed. Decide on Git LFS for `ElderRIng 5.8/Content` (about 6 GB) or exclude it.
+1. **Git commits: done** on 2026-10-29. The repository is on GitHub without the Unreal project.
 2. **Live policy reset: done** on 2026-10-23 at 22:54. The test-trained v17 is in `data/policies/archive/live_20261023_test_runs/`.
    - After the reset, 3 desktop test matches (23:05–23:08) made the live policy v5: `policy_v001` plus 9 updates (`n_updates` 9826 → 9835).
    - Before real players, move `data/policies/live/` to the archive again, so the server restarts from `policy_v001`.
@@ -263,7 +272,6 @@ Full tables are in `docs/report/simulation_results.md`. The confirmation stage r
 
 # mock clients, LLM benchmark, backup
 .\.venv\Scripts\python.exe -m tools.mock_client --agent CAMPER
-.\.venv\Scripts\python.exe -m tools.mock_ue_client --mode v1
 .\.venv\Scripts\python.exe -m tools.llm_bench
 .\.venv\Scripts\python.exe -m tools.backup
 ```

@@ -31,7 +31,8 @@ MAX_STEPS_PER_FRAME = 5
 class ClientConfig:
     mode: str = "offline"            # offline | server
     url: str = "ws://127.0.0.1:8000/v1/ws"
-    role: str = "desktop"            # desktop (API key) | web (consent screen + token)
+    role: str = "desktop"            # desktop (data/client_api_key) | web (consent screen + token)
+    ai: str | None = None            # server mode: id of one of your cloud AI profiles; its key goes with hello
     renderer: str = "gl"             # gl (Renderer3D) | soft (software renderer)
     movement: str = "bfs"            # bot movement: bfs (the game's own) | astar | straight
     window_s: float = 20.0           # decision window, same default as the server
@@ -58,6 +59,10 @@ class ClientConfig:
 def read_key(name: str) -> str:
     with open(os.path.join(ROOT, "data", name), "r", encoding="utf-8") as fh:
         return fh.read().strip()
+
+
+# Cloud providers a browser player can pick for their own key (the server checks it again).
+WEB_PRESETS = ("openai", "gemini", "anthropic", "groq", "openrouter", "together", "deepseek", "mistral", "xai")
 
 
 class ClientApp:
@@ -99,6 +104,9 @@ class ClientApp:
         self.pending: tuple | None = None    # browser HTTP request in flight: (kind, started)
         self.agent = None
         self.help_left = 0.0
+        # Browser: the player's own model, typed on the consent screen (K). Memory only: never saved,
+        # never in cfg (cfg goes into run reports).
+        self.player_llm: dict | None = None
         # The first match's world doubles as the backdrop of the consent screen (built once; slow in a browser)
         self._first_seed = cfg.seed if cfg.seed is not None else random.randrange(1, 2 ** 31 - 1)
         self.sim = GameSim(self._first_seed, level=self.level, movement=cfg.movement, round_duration=cfg.round_s)
@@ -144,17 +152,54 @@ class ClientApp:
             self.link = OfflineLink(window_s=cfg.window_s, learn=cfg.learn, seed=cfg.seed)
         else:
             from client.links import ServerLink
+            llm = self._player_llm()
             if self.web:
                 from client.transport_js import JsTransport
                 self.link = ServerLink(cfg.url, "web", token=self.identity["token"], window_s=cfg.window_s,
                                        transport_factory=JsTransport, client_version="web-1", fallback=False,
-                                       max_cover=600)
+                                       max_cover=600, llm=llm)
             elif cfg.role == "web":
-                self.link = ServerLink(cfg.url, "web", token=self.identity["token"], window_s=cfg.window_s)
+                self.link = ServerLink(cfg.url, "web", token=self.identity["token"], window_s=cfg.window_s, llm=llm)
             else:
                 # a scripted player is labelled "sim" on the server so its data is never taken for a human's
                 role = "sim" if cfg.autoplay else cfg.role
-                self.link = ServerLink(cfg.url, role, api_key=read_key("ue5_api_key"), window_s=cfg.window_s)
+                self.link = ServerLink(cfg.url, role, api_key=read_key("client_api_key"), window_s=cfg.window_s,
+                                       llm=llm)
+
+    def _player_llm(self) -> dict | None:
+        """The player's own model for the server: typed in the browser, or a desktop cloud profile."""
+        if self.web:
+            return self.player_llm
+        if not self.cfg.ai:
+            return None
+        from client import ai_profiles as aip
+        p = next((x for x in aip.saved_profiles() if x.id == self.cfg.ai), None)
+        if p is None or p.kind != "cloud" or p.preset == "custom":
+            names = ", ".join(x.id for x in aip.saved_profiles() if x.kind == "cloud" and x.preset != "custom")
+            raise SystemExit(f"--ai must be one of your cloud AI profiles (add one in the menu): {names or 'none yet'}")
+        key = aip.get_key(p.preset)
+        if not key:
+            raise SystemExit(f"no saved key for {p.preset}: add it in the menu under AI models")
+        return {"preset": p.preset, "model": p.model, "api_key": key}
+
+    def _ask_player_llm(self) -> None:
+        """Browser, consent screen: ask for the player's provider, model and key (window.prompt)."""
+        from client import transport_js
+        preset = transport_js.ask(f"Your AI provider ({', '.join(WEB_PRESETS)}):", "openai")
+        if preset is None:
+            return
+        preset = preset.strip().lower()
+        if preset not in WEB_PRESETS:
+            self.note = f"unknown provider '{preset[:20]}'; press K to try again"
+            return
+        model = (transport_js.ask(f"Model name, as {preset} lists it:", "") or "").strip()
+        key = (transport_js.ask(f"Your {preset} API key (kept only in this tab, for this session):", "") or "").strip()
+        if not model or not key:
+            self.note = "no model or key entered; press K to try again"
+            return
+        self.player_llm = {"preset": preset, "model": model[:200], "api_key": key[:400]}
+        self.note = (f"your AI: {preset} · {model[:40]} (key ...{key[-4:]}). The server uses it for this "
+                     f"session only and sends match summaries to {preset}. Now press Y or N.")
 
     def _reset_match_state(self) -> None:
         self.acc = 0.0
@@ -371,7 +416,10 @@ class ClientApp:
                 self._consented(consent.request_token(base, ident["anon_id"]))
             except Exception as exc:  # noqa: BLE001 - show any failure, offer offline play
                 self.note = f"could not reach the server ({type(exc).__name__}); press N to play offline"
+        elif key == pygame.K_k and self.web:
+            self._ask_player_llm()
         elif key in (pygame.K_n, pygame.K_ESCAPE):
+            self.player_llm = None                 # local bots only: the key is not needed
             self._make_link(offline=True)
             self._start_match()
 
@@ -436,7 +484,8 @@ class ClientApp:
         elif self.state == "ROUND_END":
             self.hud.draw_round_end(self.overlay, sim, self.link.status, self.numbers, bool(self.cfg.autoplay))
         elif self.state == "CONSENT":
-            self.hud.draw_consent(self.overlay, consent.CONSENT_LINES, consent.CONSENT_PROMPT, self.note)
+            prompt = consent.CONSENT_PROMPT + ("        K  use my own AI key" if self.web else "")
+            self.hud.draw_consent(self.overlay, consent.CONSENT_LINES, prompt, self.note)
         fire = bool(pygame.mouse.get_pressed()[0]) if not self.agent else False
         self.scene.draw(sim, view, self.overlay, self.camera_mode, fire, dt)
 

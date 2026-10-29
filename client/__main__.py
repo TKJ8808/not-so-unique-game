@@ -3,8 +3,9 @@
     python -m client                                  # main menu: every mode, pick any AI
     python -m client --menu --fullscreen              # the menu, full screen
     python -m client --mode offline                   # commander mode straight away, brain in this process
-    python -m client --mode server                    # brain server at ws://127.0.0.1:8000/v1/ws (API key)
+    python -m client --mode server                    # brain server at ws://127.0.0.1:8000/v1/ws (client key)
     python -m client --mode server --role web         # consent screen and token, like the browser build
+    python -m client --mode server --ai cloud:openai:<model>   # the server commands your bots with your key
     python -m client --autoplay RUSHER --matches 1    # a scripted agent plays (smoke test / demo)
 
 Fighter modes from the command line: python -m client.arena_app --help
@@ -42,7 +43,10 @@ def main(argv=None) -> None:
     ap.add_argument("--mode", choices=["offline", "server"], default=d.mode)
     ap.add_argument("--url", default=d.url, help="brain server WebSocket URL (server mode)")
     ap.add_argument("--role", choices=["desktop", "web"], default=d.role,
-                    help="desktop: API key from data/ue5_api_key; web: consent screen and token")
+                    help="desktop: the server's key from data/client_api_key; web: consent screen and token")
+    ap.add_argument("--ai", default=None,
+                    help="server mode: your cloud AI profile id (added in the menu); its key is sent to the "
+                         "server for this session only")
     ap.add_argument("--renderer", choices=["gl", "soft"], default=d.renderer)
     ap.add_argument("--movement", choices=["bfs", "astar", "straight"], default=d.movement)
     ap.add_argument("--window-s", type=float, default=d.window_s, help="decision window in seconds")
@@ -63,7 +67,7 @@ def main(argv=None) -> None:
     ap.add_argument("--screenshot", default=None, help="save one frame as PNG")
     ap.add_argument("--screenshot-frame", type=int, default=300)
     a = ap.parse_args(args)
-    cfg = ClientConfig(mode=a.mode, url=a.url, role=a.role, renderer=a.renderer, movement=a.movement,
+    cfg = ClientConfig(mode=a.mode, url=a.url, role=a.role, ai=a.ai, renderer=a.renderer, movement=a.movement,
                        window_s=a.window_s, width=a.width, height=a.height, fullscreen=a.fullscreen,
                        camera=a.camera, level=a.level, seed=a.seed, round_s=a.round_s,
                        autoplay=a.autoplay.upper() if a.autoplay else None, skill=a.skill, frames=a.frames,

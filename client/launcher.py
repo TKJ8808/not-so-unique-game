@@ -452,7 +452,7 @@ class Launcher(LanScreens):
         c["model"].draw(s)
         self._button("list_models", (fx + fw - 178, y + 22, 178, 42), "List models", enabled=not c["listing"])
         y += 84
-        notes = [f"Your key is saved on this PC in data/ai_keys.json and sent only to "
+        notes = [f"Your key is saved in this PC's credential store (not in a file) and sent only to "
                  f"{aip.CLOUD_NAMES.get(c['preset'], 'that server')}.",
                  "While you play, a short text summary of the match (positions, health, score) is sent every few "
                  "seconds. Nothing about you personally is sent."]
@@ -642,7 +642,7 @@ class Launcher(LanScreens):
             p = self.profiles[self.pick_index]
             aip.remove_profile(p.id)
             aip.forget_engine(p.id)
-            self.note, self.note_col = f"Removed {p.label} (a saved key stays in data/ai_keys.json)", MUTED
+            self.note, self.note_col = f"Removed {p.label} (its saved key stays in the system credential store)", MUTED
             self._discover()
         elif key == "add_cloud":
             self._open_cloud()
@@ -721,7 +721,11 @@ class Launcher(LanScreens):
             c["status"], c["status_col"] = "The server URL must start with http:// or https://", BAD
             return
         if c["key"].value.strip():
-            aip.set_key(aip.key_name(preset, url), c["key"].value.strip())
+            try:
+                aip.set_key(aip.key_name(preset, url), c["key"].value.strip())
+            except RuntimeError as exc:
+                c["status"], c["status_col"] = str(exc), BAD
+                return
             c["key"].value = ""
         elif preset != "custom" and not aip.get_key(preset):
             c["status"], c["status_col"] = "Enter your API key first.", WARN

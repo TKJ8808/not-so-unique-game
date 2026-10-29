@@ -31,7 +31,13 @@ def _read_or_create(path: str, nbytes: int = 32) -> str:
 class Secrets:
     def __init__(self, data_dir: str):
         self.hmac_key = _read_or_create(os.path.join(data_dir, "secret.key")).encode()
-        self.ue5_api_key = _read_or_create(os.path.join(data_dir, "ue5_api_key"))
+        # Key for trusted clients on machines you control (desktop "desktop"/"sim" roles, mock
+        # tools). Never ship it inside a public build: public players use the consent token.
+        key_path = os.path.join(data_dir, "client_api_key")
+        old_path = os.path.join(data_dir, "ue5_api_key")       # name before 2026-10-29
+        if not os.path.exists(key_path) and os.path.exists(old_path):
+            os.replace(old_path, key_path)
+        self.client_api_key = _read_or_create(key_path)
         self.admin_key = _read_or_create(os.path.join(data_dir, "admin.key"))
 
     # ------------------------------------------------------------- tokens
@@ -60,7 +66,7 @@ class Secrets:
         return anon_id
 
     def check_api_key(self, key: str | None) -> bool:
-        return bool(key) and hmac.compare_digest(key, self.ue5_api_key)
+        return bool(key) and hmac.compare_digest(key, self.client_api_key)
 
     def check_admin_key(self, key: str | None) -> bool:
         return bool(key) and hmac.compare_digest(key, self.admin_key)

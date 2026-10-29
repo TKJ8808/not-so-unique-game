@@ -8,18 +8,19 @@ from collections import deque
 import numpy as np
 import pytest
 
-from brain.coords import PYGAME, UE5, WorldFrame
+from brain.coords import PYGAME, WorldFrame
 from brain.features import CONTEXT_DIM
 from brain.plans import OFFSETS, PLAN_NAMES
 from brain.policy import make_policy
 from brain.protocol import parse_client_message
 from server.config import load_settings
-from server.legacy import LegacyAdapter, make_legacy_session
 from server.policy_store import PolicyStore
 from server.security import Secrets
 from server.session import Hub, MatchSession
 from server.storage import Storage
 from tools.sim_client import SimClient
+
+Z_UP_CM = WorldFrame(100.0, "z")       # a centimeter, Z-up client frame (still supported by the protocol)
 
 
 # ---------------------------------------------------------------- fixtures
@@ -30,18 +31,17 @@ def make_hub(tmp_path, **overrides):
 
 
 class FakeWS:
-    """Routes a SimClient's messages straight into a session (or the legacy adapter)."""
+    """Routes a SimClient's messages straight into a session."""
 
-    def __init__(self, session, legacy=None):
+    def __init__(self, session):
         self.session = session
-        self.legacy = legacy
         self.inbox = deque()
         self.sent = []
 
     def send(self, text):
         data = json.loads(text)
         self.sent.append(data)
-        out = self.legacy.handle(data) if self.legacy else self.session.handle(parse_client_message(data))
+        out = self.session.handle(parse_client_message(data))
         self.inbox.extend(json.dumps(m) for m in out)
 
     def recv(self, timeout=None):
@@ -50,9 +50,9 @@ class FakeWS:
         return self.inbox.popleft()
 
 
-def play(session, frame, mode="v1", seed=3, agent="RUSHER", legacy=None, round_duration=120.0):
-    ws = FakeWS(session, legacy)
-    c = SimClient(ws, frame, mode, seed=seed, archetype=agent, verbose=False, round_duration=round_duration)
+def play(session, frame, seed=3, agent="RUSHER", round_duration=120.0):
+    ws = FakeWS(session)
+    c = SimClient(ws, frame, seed=seed, archetype=agent, verbose=False, round_duration=round_duration)
     return c, c.play()
 
 
@@ -71,12 +71,12 @@ def test_full_match_produces_plans_orders_and_snapshot(tmp_path):
     assert st["windows_used_for_update"] >= 1
 
 
-def test_ue5_flank_targets_are_cm_and_on_ground(tmp_path):
+def test_z_up_cm_flank_targets_are_cm_and_on_ground(tmp_path):
     hub = make_hub(tmp_path)
     hub.policy_store.policy = make_policy("fixed:PINCER_PUSH", PLAN_NAMES, CONTEXT_DIM)
-    sess = MatchSession(hub, "ue5", UE5, None, "test")
+    sess = MatchSession(hub, "sim", Z_UP_CM, None, "test")
     ws = FakeWS(sess)
-    c = SimClient(ws, UE5, "v1", seed=5, archetype="CAMPER", verbose=False)
+    c = SimClient(ws, Z_UP_CM, seed=5, archetype="CAMPER", verbose=False)
     c.match_start()
     sim = c.sim
     from sim.game import DT
@@ -104,20 +104,20 @@ def test_ue5_flank_targets_are_cm_and_on_ground(tmp_path):
 
 def test_coordinate_roundtrip():
     rng = np.random.default_rng(0)
-    for frame in (PYGAME, UE5, WorldFrame(50.0, "z")):
+    for frame in (PYGAME, Z_UP_CM, WorldFrame(50.0, "z")):
         for _ in range(100):
             x, y, z = rng.uniform(-500, 500, size=3)
             p = frame.from_brain(x, y, z)
             assert np.allclose(frame.to_brain(p), (x, y, z))
-    assert UE5.to_brain((100.0, 200.0, 50.0)) == (1.0, 0.5, 2.0)
-    assert UE5.yaw_to_brain(0.0) == 90.0
+    assert Z_UP_CM.to_brain((100.0, 200.0, 50.0)) == (1.0, 0.5, 2.0)
+    assert Z_UP_CM.yaw_to_brain(0.0) == 90.0
 
 
 def test_order_result_failed_triggers_new_order(tmp_path):
     hub = make_hub(tmp_path)
     sess = MatchSession(hub, "sim", PYGAME, None, "test")
     ws = FakeWS(sess)
-    c = SimClient(ws, PYGAME, "v1", seed=7, verbose=False)
+    c = SimClient(ws, PYGAME, seed=7, verbose=False)
     c.match_start()
     ws.send(json.dumps(c._state()))
     orders = [json.loads(m) for m in ws.inbox if json.loads(m)["type"] == "orders"]
@@ -129,20 +129,6 @@ def test_order_result_failed_triggers_new_order(tmp_path):
     new = out[0]["orders"][0]
     assert new["bot_id"] == o["bot_id"] and new["order_id"] != o["order_id"]
     assert new["target_pos"] != o["target_pos"]
-
-
-def test_legacy_shim_end_to_end(tmp_path):
-    hub = make_hub(tmp_path)
-    sess = make_legacy_session(hub)
-    adapter = LegacyAdapter(sess)
-    c, r = play(sess, UE5, mode="legacy", legacy=adapter, round_duration=40.0)
-    assert r["counts"]["bot_order"] >= 1
-    p = c.sim.player
-    for bot_id, action, tp in c.targets_client:
-        assert set(tp) and len(tp) == 3
-        bx, bz = UE5.ground_to_brain(tp)
-        assert 0 <= bx <= 800 and 0 <= bz <= 600   # meters after /100: inside the arena
-    sess.close()
 
 
 def test_roster_pruning(tmp_path):
@@ -244,8 +230,11 @@ def test_ws_requires_hello_and_auth(client):
         ws.send_text(json.dumps({"type": "hello", "role": "web", "token": "x.1.y"}))
         assert ws.receive_json()["code"] == "auth"
     with c.websocket_connect("/v1/ws") as ws:
-        ws.send_text(json.dumps({"type": "hello", "role": "ue5", "api_key": "wrong"}))
+        ws.send_text(json.dumps({"type": "hello", "role": "desktop", "api_key": "wrong"}))
         assert ws.receive_json()["code"] == "auth"
+    with c.websocket_connect("/v1/ws") as ws:
+        ws.send_text(json.dumps({"type": "hello", "role": "ue5", "api_key": "wrong"}))   # role removed
+        assert ws.receive_json()["code"] == "hello_required"
 
 
 def test_ws_web_session_size_limit_and_injection(client):
@@ -287,11 +276,11 @@ def test_delete_by_token(client):
     assert c.post("/v1/data/delete", json={"token": "bad.1.sig"}).status_code == 401
 
 
-def test_admin_and_legacy_are_local_only(client, monkeypatch):
+def test_admin_is_local_only_and_old_ws_is_gone(client, monkeypatch):
     c, s = client
     assert c.get("/admin/status").status_code == 404            # TestClient is not loopback
     with pytest.raises(Exception):
-        with c.websocket_connect("/ws") as ws:
+        with c.websocket_connect("/ws") as ws:                  # the old Unreal endpoint was removed
             ws.receive_text()
     import server.app as app_mod
     monkeypatch.setattr(app_mod, "is_direct_local", lambda client, headers: True)
@@ -303,3 +292,107 @@ def test_admin_and_legacy_are_local_only(client, monkeypatch):
     assert c.post("/admin/policy/freeze", headers={"x-admin-key": key}).json()["frozen"] is True
     assert c.post("/admin/policy/unfreeze", headers={"x-admin-key": key}).json()["frozen"] is False
     assert c.post("/admin/policy/rollback", headers={"x-admin-key": key}).status_code in (200, 409)
+
+
+# ------------------------------------------------------------ players' own API keys
+def _desktop_hello(s, **extra):
+    key = open(os.path.join(s.data_dir, "client_api_key"), encoding="utf-8").read().strip()
+    return dict({"type": "hello", "role": "desktop", "api_key": key}, **extra)
+
+
+def test_player_engine_commands_their_match_and_is_dropped(tmp_path):
+    from brain.llm.engine import StubEngine
+    from brain.llm.scheduler import LLMScheduler
+    hub = make_hub(tmp_path, window_s=5.0, llm_cadence_s=1.0)
+    hub.scheduler = LLMScheduler(None, hub.deliver_llm, max_active=0, workers=2)   # no server model at all
+    eng = StubEngine()
+    eng.third_party = True
+    sess = MatchSession(hub, "web", PYGAME, str(uuid.uuid4()), "test", engine=eng)
+    received = []
+    sess.push = received.extend
+    out = sess.handle(parse_client_message({"type": "match_start", "match_id": "m",
+                                            "roster": [{"bot_id": "0"}, {"bot_id": "1"}]}))
+    # a web player with their own third-party key gets the LLM; the shared cap (0) does not apply
+    assert next(m for m in out if m["type"] == "match_ack")["llm"] is True
+    deadline = time.time() + 10
+    i = 0
+    while not any(m["type"] == "orders" and m.get("source") == "llm" for m in received) and time.time() < deadline:
+        sess.handle(parse_client_message({"type": "state", "t": i * 0.1, "player": {"pos": [100, 0, 100], "hp": 100},
+                                          "bots": [{"id": "0", "pos": [150, 0, 150], "hp": 80},
+                                                   {"id": "1", "pos": [160, 0, 150], "hp": 80}]}))
+        i += 1
+        time.sleep(0.02)
+    assert eng.calls >= 1
+    assert any(m["type"] == "orders" and m.get("source") == "llm" for m in received)
+    assert hub.scheduler.metrics()["player_key_matches"] == 1
+    sess.close()
+    assert sess.engine is None
+    hub.scheduler.close()
+
+
+def test_no_key_and_no_server_model_means_template_orders(tmp_path):
+    from brain.llm.scheduler import LLMScheduler
+    hub = make_hub(tmp_path)
+    hub.scheduler = LLMScheduler(None, hub.deliver_llm, max_active=4)
+    sess = MatchSession(hub, "desktop", PYGAME, None, "test")
+    out = sess.handle(parse_client_message({"type": "match_start", "match_id": "m", "roster": [{"bot_id": "0"}]}))
+    assert next(m for m in out if m["type"] == "match_ack")["llm"] is False
+    sess.close()
+    hub.scheduler.close()
+
+
+def test_ws_player_key_accepted_and_never_stored_or_logged(client):
+    c, s = client
+    secret = "sk-test-PLAYER-SECRET-1234567890"
+    with c.websocket_connect("/v1/ws") as ws:
+        ws.send_text(json.dumps(_desktop_hello(s, llm={"preset": "openai", "model": "some-model", "api_key": secret})))
+        w = ws.receive_json()
+        assert w["type"] == "welcome" and w["llm"] is True and w["llm_source"] == "player_key"
+        assert "llm_error" not in w
+        ws.send_text(json.dumps({"type": "match_start", "match_id": "m1", "roster": [{"bot_id": "0"}]}))
+        assert ws.receive_json()["llm"] is True
+        ws.send_text(json.dumps({"type": "match_end", "outcome": "abort"}))
+        assert ws.receive_json()["type"] == "match_summary"
+    for root, _dirs, files in os.walk(s.data_dir):
+        for f in files:
+            with open(os.path.join(root, f), "rb") as fh:
+                assert secret.encode() not in fh.read(), f"the player's key was written to {f}"
+
+
+def test_ws_player_key_only_for_fixed_cloud_providers(client):
+    c, s = client
+    for preset in ("ollama", "vllm", "custom", "http://169.254.169.254"):
+        with c.websocket_connect("/v1/ws") as ws:
+            ws.send_text(json.dumps(_desktop_hello(s, llm={"preset": preset, "model": "m", "api_key": "k"})))
+            w = ws.receive_json()
+            assert w["type"] == "welcome" and w["llm"] is False and w["llm_source"] is None
+            assert "unknown provider" in w["llm_error"]
+
+
+def test_ws_player_keys_can_be_turned_off(tmp_path):
+    from fastapi.testclient import TestClient
+    from server.app import create_app
+    s = load_settings(str(tmp_path), bootstrap_policy=None, llm_player_keys=False)
+    with TestClient(create_app(s)) as c:
+        with c.websocket_connect("/v1/ws") as ws:
+            ws.send_text(json.dumps(_desktop_hello(s, llm={"preset": "openai", "model": "m", "api_key": "k"})))
+            w = ws.receive_json()
+            assert w["llm"] is False and "does not accept" in w["llm_error"]
+
+
+def test_cloud_keys_never_come_from_the_environment(monkeypatch):
+    from brain.llm.providers import make_engine
+    monkeypatch.setenv("OPENAI_API_KEY", "env-key")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "env-key")
+    with pytest.raises(ValueError):
+        make_engine("openai", model="m")
+    with pytest.raises(ValueError):
+        make_engine("anthropic", model="m")
+    assert make_engine("groq", model="m", api_key="mine")._headers["Authorization"] == "Bearer mine"
+
+
+def test_old_client_key_file_is_renamed(tmp_path):
+    (tmp_path / "ue5_api_key").write_text("old-key", encoding="utf-8")
+    sec = Secrets(str(tmp_path))
+    assert sec.check_api_key("old-key")
+    assert not (tmp_path / "ue5_api_key").exists() and (tmp_path / "client_api_key").exists()

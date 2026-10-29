@@ -32,8 +32,11 @@ list with details and a Test button.
 | Local servers | Ollama (11434), LM Studio (1234), llama.cpp server (8080), vLLM (8001), when running | The model list is read from the server |
 | Cloud | "Add a cloud AI": OpenAI, Google Gemini, Anthropic, Groq, OpenRouter, Together, DeepSeek, Mistral, xAI, or any OpenAI-compatible URL | "List models" asks the provider which models your key can use |
 
-Keys are saved in `data/ai_keys.json` on this PC and sent only to their provider. Saved cloud
-profiles and the last choice per slot are in `data/ai_profiles.json`. While you play against a
+Keys are the ones you type in the menu. They are saved in this PC's credential store (Windows
+Credential Manager, through `keyring`), never in a file or read from environment variables, and
+sent only to their provider. Keys from the old `data/ai_keys.json` are moved there on first use
+and the file is deleted. Saved cloud profiles and the last choice per slot are in
+`data/ai_profiles.json`. While you play against a
 cloud model, a short text summary of the match (positions, health, score) goes to that provider
 every few seconds; the setup screen says so. Nothing about the player personally is sent.
 

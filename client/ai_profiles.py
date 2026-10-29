@@ -6,8 +6,9 @@ Sources, in the order the menu lists them:
   path: run inside the game through llama.cpp (GPU when available).
 - Local servers that are running now: Ollama (11434), LM Studio (1234), llama.cpp server (8080),
   vLLM (8001). Their model lists are read from the server.
-- Cloud profiles you added: provider preset + model name; the key is kept in data/ai_keys.json
-  (or the provider's environment variable) and never shown in full.
+- Cloud profiles you added: provider preset + model name. The key is the one you typed in the menu,
+  kept in the system credential store (Windows Credential Manager, macOS Keychain, Secret Service
+  on Linux) through `keyring`, never in a file or an environment variable, and never shown in full.
 
 Engines are created on first use and shared, so two fighters on the same local model share
 one copy of it in memory.
@@ -24,7 +25,8 @@ from dataclasses import asdict, dataclass
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MODELS = os.path.join(ROOT, "models")
 PROFILES_FILE = os.path.join(ROOT, "data", "ai_profiles.json")
-KEYS_FILE = os.path.join(ROOT, "data", "ai_keys.json")
+KEYRING_SERVICE = "adaptive-arena"
+LEGACY_KEYS_FILE = os.path.join(ROOT, "data", "ai_keys.json")   # plain-text key file used before 2026-10-29
 LOCAL_SERVERS = [("ollama", "Ollama", "http://127.0.0.1:11434"), ("lmstudio", "LM Studio", "http://127.0.0.1:1234"),
                  ("llamacpp", "llama.cpp server", "http://127.0.0.1:8080"), ("vllm", "vLLM", "http://127.0.0.1:8001")]
 # Other apps' model folders that hold plain GGUF files (Ollama keeps unnamed blobs: use its server instead).
@@ -92,20 +94,43 @@ def key_name(preset: str | None, base_url: str | None = None) -> str:
     return f"custom:{(base_url or '').rstrip('/')}" if preset == "custom" else (preset or "")
 
 
+_migrated = False
+
+
+def _migrate_legacy_keys(kr) -> None:
+    """Move keys from the old plain-text data/ai_keys.json into the credential store, then delete it."""
+    global _migrated
+    if _migrated:
+        return
+    _migrated = True
+    keys = _load_json(LEGACY_KEYS_FILE, None)
+    if not isinstance(keys, dict):
+        return
+    for name, k in keys.items():
+        if isinstance(k, str) and k.strip() and not kr.get_password(KEYRING_SERVICE, name):
+            kr.set_password(KEYRING_SERVICE, name, k.strip())
+    os.remove(LEGACY_KEYS_FILE)
+
+
+def _keyring():
+    import keyring
+    _migrate_legacy_keys(keyring)
+    return keyring
+
+
 def get_key(preset: str) -> str | None:
-    """preset: a provider name or a key_name(); falls back to the provider's environment variable."""
-    from brain.llm.providers import PRESETS
-    k = _load_json(KEYS_FILE, {}).get(preset)
-    if k:
-        return k
-    env = (PRESETS.get(preset) or {}).get("key_env")
-    return os.environ.get(env) if env else None
+    """preset: a provider name or a key_name(). Only the key the player entered; no environment fallback."""
+    try:
+        return _keyring().get_password(KEYRING_SERVICE, preset) or None
+    except Exception:  # noqa: BLE001 - no usable credential store: behave as "no key saved"
+        return None
 
 
 def set_key(preset: str, key: str) -> None:
-    keys = _load_json(KEYS_FILE, {})
-    keys[preset] = key.strip()
-    _save_json(KEYS_FILE, keys)
+    try:
+        _keyring().set_password(KEYRING_SERVICE, preset, key.strip())
+    except Exception as exc:  # noqa: BLE001
+        raise RuntimeError(f"could not save the key in the system credential store ({type(exc).__name__})") from None
 
 
 def masked_key(preset: str) -> str:

@@ -29,9 +29,10 @@ Player flow:
 
 1. **Consent screen** (text in `client/consent.py`).
 2. **Y**: the browser posts `/v1/consent`, keeps the random ID and token in `localStorage`, and connects to `/v1/ws` as role `web`.
-3. **N**: local bots only. A random counter plan per window with template orders (`client/links.py::TemplateLink`); nothing is sent or stored.
-4. **Pause menu** (ESC): **D** deletes the player's stored data.
-5. **Connection drops**: the local template bots take over until the client reconnects.
+3. **K** (optional, before Y): the player types their own AI provider, model and API key in the browser's text boxes. The key stays in the tab's memory, is sent to the server in `hello.llm` and used for that session only (`docs/llm_providers.md`). Not yet tried in a real browser.
+4. **N**: local bots only. A random counter plan per window with template orders (`client/links.py::TemplateLink`); nothing is sent or stored.
+5. **Pause menu** (ESC): **D** deletes the player's stored data.
+6. **Connection drops**: the local template bots take over until the client reconnects.
 
 ## 3. Test it locally
 
@@ -79,7 +80,7 @@ For tests that should not touch the real data, run a second server with `$env:BR
 ## 4. Hosting on this PC with a Cloudflare Tunnel (not done; needs approval)
 
 1. Install `cloudflared` (pin the version) and create a named tunnel to `http://127.0.0.1:8000`.
-2. Expose only `/v1/*`. The server already refuses `/admin` and the legacy `/ws` for any request that is not a direct loopback connection, including tunnelled ones.
+2. Expose only `/v1/*`. The server already refuses `/admin` for any request that is not a direct loopback connection, including tunnelled ones.
 3. Host the static build (`.dist/web_src/build/web/`), for example on GitHub Pages. Rebuild it with `--server-url wss://<tunnel-host>/v1/ws`.
 4. Put the page's origin in `allowed_origins` in `data/server_config.json`, for example `["https://<user>.github.io"]`, then restart the server.
 

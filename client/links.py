@@ -262,9 +262,11 @@ class ServerLink:
 
     def __init__(self, url: str, role: str = "desktop", api_key: str | None = None, token: str | None = None,
                  window_s: float = 20.0, transport_factory=None, client_version: str = "desktop-1",
-                 headers: dict | None = None, fallback: bool = True, max_cover: int = 4000):
+                 headers: dict | None = None, fallback: bool = True, max_cover: int = 4000,
+                 llm: dict | None = None):
+        """llm: the player's own model for the server to use, {"preset", "model", "api_key"}."""
         self.max_cover = max_cover
-        hello = msgs.hello(role, client_version, api_key=api_key, token=token)
+        hello = msgs.hello(role, client_version, api_key=api_key, token=token, llm=llm)
         if transport_factory is None:
             from client.transport import WsTransport
             self.transport = WsTransport(url, hello, headers=headers)
@@ -329,6 +331,8 @@ class ServerLink:
             st.policy_version = m.get("policy_version")
             st.llm = bool(m.get("llm"))
             st.detail = f"connected, session {str(m.get('session_id', ''))[:12]}"
+            if m.get("llm_error"):
+                st.detail += f"; your model was not used: {str(m['llm_error'])[:80]}"
             if self.match_id and sim is not None and not sim.outcome:
                 if m.get("resumed") and self.match_conn >= 0:
                     self.match_conn = self.transport.connects       # the server kept this match

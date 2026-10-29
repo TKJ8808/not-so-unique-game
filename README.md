@@ -4,11 +4,12 @@ A capstone project: an arena shooter whose enemy bots are commanded by an adapti
 
 The desktop game also lets you **play against any AI**: a model file on this PC, a local server such as Ollama or LM Studio, or a cloud model with your own API key. Modes: Duel 1 vs 1, Commander, Free-for-all, Teams, and Watch AI vs AI (`docs/arena_modes.md`). **LAN party** puts people on the same Wi-Fi in one match, free-for-all or Blue vs Red, with AIs on either side (`docs/lan_multiplayer.md`).
 
-There are two games and one brain:
+One game and one brain:
 
 - **Pygame game** (this folder): the desktop client `python -m client` (main menu), and a browser build for data collection (`web/`, see `docs/deployment.md`).
-- **UE5 game** (`ElderRIng 5.8/`, built separately): talks to the same brain server; see `docs/ue5_integration_guide.md`.
 - **Brain server** (`server/`): one server, many clients, one shared learning policy.
+
+**Model API keys are always the player's own.** The desktop menu keeps them in the system credential store; on the brain server each player sends their key with their connection, and it is used for that session only. Nothing reads keys from environment variables or server files (`docs/llm_providers.md`).
 
 ## Setup (Windows, Python 3.11)
 
@@ -32,6 +33,7 @@ The LLM model file goes in `models/` (`qwen2.5-1.5b-instruct-q4_k_m.gguf`). With
 .\.venv\Scripts\python.exe -m client                         # main menu: every mode, pick any AI
 .\.venv\Scripts\python.exe -m client --mode offline          # commander mode straight away, brain in this process
 .\.venv\Scripts\python.exe -m client --mode server           # bots commanded by the brain server
+.\.venv\Scripts\python.exe -m client --mode server --ai cloud:openai:<model>   # ...with your own model and key
 .\.venv\Scripts\python.exe -m client --mode server --role web    # consent screen, like the browser build
 .\.venv\Scripts\python.exe -m client --autoplay RUSHER --matches 1   # a scripted player, for testing
 .\.venv\Scripts\python.exe -m client.arena_app --ai none     # a duel from the command line (see docs/arena_modes.md)
@@ -39,7 +41,7 @@ The LLM model file goes in `models/` (`qwen2.5-1.5b-instruct-q4_k_m.gguf`). With
 
 # simulated clients against the server
 .\.venv\Scripts\python.exe -m tools.mock_client --agent CAMPER
-.\.venv\Scripts\python.exe -m tools.mock_ue_client --mode v1
+.\.venv\Scripts\python.exe -m tools.mock_client --llm openai:<model>    # with your own key (asked, hidden)
 
 # tests
 .\.venv\Scripts\python.exe -m pytest -q tests -p no:warnings
@@ -54,7 +56,7 @@ Desktop controls: WASD move, mouse aim, left button fire, Space jump, Shift dash
 - **Built-in playbook:** no language model.
 - **Model files (GGUF):** from `models/`, LM Studio, GPT4All, Jan or the Hugging Face cache, or added by path. They run inside the game.
 - **Local servers:** Ollama, LM Studio, the llama.cpp server or vLLM, while they run.
-- **Cloud models:** add your API key in "AI models". "List models" shows what the key can use.
+- **Cloud models:** add your API key in "AI models" (saved in Windows Credential Manager, not in a file). "List models" shows what the key can use.
 
 "Test it" checks any AI on real game situations before a match. AI fighters have exactly your body and weapons. The model calls a tactic every 2.5 s and says a line, and scripted control carries the tactic out. Measured numbers and details: `docs/arena_modes.md`.
 
@@ -68,18 +70,21 @@ In the menu, open **LAN party**:
 
 The host's PC runs the match and every AI. The others' fighters react at once (prediction), and everyone else moves smoothly (interpolation). The first time you host, Windows asks to let Python use the network: allow it on private networks. Nothing from a LAN match is recorded. Details, network requirements and measurements are in `docs/lan_multiplayer.md`. The test on one PC (`python -m tools.lan_smoke`) uses 127.0.0.1 only.
 
-## Use any model for the bots' commander on the brain server (local or API key)
+## Models for the bots' commander on the brain server
 
-The menu's Commander mode runs the brain in the game with the AI you pick. For the brain server (browser and UE5 players), set the model with:
+The menu's Commander mode runs the brain in the game with the AI you pick. On the brain server:
+
+- **Players bring their own cloud model:** the desktop client sends it with `--ai <profile>`, the browser build asks for it with **K** on the consent screen. The server uses the key for that player's session only.
+- **The server's own model** (for players without a key) must run without a key: the local GGUF model or a local server.
 
 ```powershell
 .\.venv\Scripts\python.exe -m tools.llm_connect --list                                        # presets
-.\.venv\Scripts\python.exe -m tools.llm_connect --preset openai --model <model-name> --ask-key --save
-.\.venv\Scripts\python.exe -m tools.llm_connect --preset ollama --model <model-name> --save     # local server
-.\.venv\Scripts\python.exe -m tools.llm_connect --local --save                                # back to the local GGUF
+.\.venv\Scripts\python.exe -m tools.llm_connect --preset openai --model <model-name> --ask-key   # test a cloud model (not saved)
+.\.venv\Scripts\python.exe -m tools.llm_connect --preset ollama --model <model-name> --save     # server model: local server
+.\.venv\Scripts\python.exe -m tools.llm_connect --local --save                                # server model: local GGUF
 ```
 
-The command tests the model on real game states before saving. Restart the brain server after saving. Supported: the local GGUF model, any OpenAI-compatible API (OpenAI, Gemini, Groq, OpenRouter, Together, DeepSeek, Mistral, xAI, Ollama, LM Studio, llama.cpp server, vLLM), and Anthropic. Details, privacy rules and costs: `docs/llm_providers.md`.
+The command tests the model on real game states before saving (cloud models are only tested, never saved). Restart the brain server after saving. Supported: the local GGUF model, any OpenAI-compatible API (OpenAI, Gemini, Groq, OpenRouter, Together, DeepSeek, Mistral, xAI, Ollama, LM Studio, llama.cpp server, vLLM), and Anthropic. Details, privacy rules and costs: `docs/llm_providers.md`.
 
 ## Simulator and experiments
 
@@ -110,7 +115,7 @@ None of this has been tested with human players yet (`docs/future_work.md`).
 | `sim/` | Headless simulator and scripted players |
 | `tools/` | Experiment program, mock clients, benchmarks, backup, audits |
 | `tests/` | Automated tests |
-| `docs/` | Architecture, protocol, UE5 guide, simulator, reports, research documents |
+| `docs/` | Architecture, protocol, simulator, reports, research documents |
 | `main.py` and the other root modules | The original September game, still runnable, not connected to the brain |
 
 ## Documentation
@@ -119,7 +124,6 @@ None of this has been tested with human players yet (`docs/future_work.md`).
 |---|---|
 | `docs/SYSTEM_ARCHITECTURE.md` | How the parts fit together |
 | `docs/protocol_v1.md` | Every message between clients and the server |
-| `docs/ue5_integration_guide.md` | What the UE5 game must send and do |
 | `docs/arena_modes.md` | The menu, the five modes, where AIs come from, how an AI fighter works, measured results |
 | `docs/ai_play_report.md` | How the AIs play: the LLM fighter in a 1 vs 1 duel, the AI commander, cloud (API) models; real prompts, answers and request bodies; 32 measured duels |
 | `docs/lan_multiplayer.md` | LAN party: hosting, joining, teams with AIs, how the networking works, measurements |

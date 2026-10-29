@@ -42,7 +42,7 @@ This document is the design vision. The table says what exists in code. "Origina
 | 8 Leaderboards and contribution score | Partly: local leaderboard and contribution score (`leaderboard.py`, `contribution.py`) | Future |
 | 9 Psychological flow | Heuristic engagement reward in `meta_controller.py` | Implemented as the reward: a flow band on the HP-race advantage, measured over 226,080 simulated matches (`docs/report/simulation_results.md`) |
 | 10 Social and multiplayer | LAN relay of inputs only; not authoritative (see `dev_diary.md`, 2026-10-23) | Future (one player per match) |
-| 11 Technical architecture and API | Local in-process LLM | Implemented: brain server with protocol v1 (`docs/protocol_v1.md`); UE5 contract (`docs/ue5_integration_guide.md`) |
+| 11 Technical architecture and API | Local in-process LLM | Implemented: brain server with protocol v1 (`docs/protocol_v1.md`); players bring their own model keys (`docs/llm_providers.md`) |
 | 11.2 Multi-model war council | Not implemented | Future |
 | 12 Level progression and tutorial | Partly: levels, a tutorial screen | Levels 1–3 with more and tougher bots; no tutorial or rewards |
 

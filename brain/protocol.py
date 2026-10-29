@@ -30,17 +30,32 @@ class World(_Msg):
     up_axis: Literal["y", "z"] = "y"
 
 
+class LLMChoice(_Msg):
+    """The player's own cloud model for their bots' commander. The key is used only for this
+    session's LLM calls, kept in memory, and never stored or logged by the server."""
+    preset: str = Field(..., min_length=1, max_length=40)       # a cloud preset, e.g. "openai"
+    model: str = Field(..., min_length=1, max_length=200)
+    api_key: str = Field(..., min_length=1, max_length=400)
+
+    def __repr__(self) -> str:                                  # never print the key
+        return f"LLMChoice(preset={self.preset!r}, model={self.model!r})"
+
+    __str__ = __repr__
+
+
 class Hello(_Msg):
     type: Literal["hello"]
     protocol: int = PROTOCOL_VERSION
-    # web: browser build (consent token). ue5 / desktop / sim: API key. "desktop" is the Pygame
-    # desktop client (client/), a human player; "sim" is a scripted simulated player.
-    role: Literal["web", "ue5", "desktop", "sim"]
+    # web: browser build (consent token). desktop / sim: the server's client key
+    # (data/client_api_key). "desktop" is the Pygame desktop client (client/), a human player;
+    # "sim" is a scripted simulated player.
+    role: Literal["web", "desktop", "sim"]
     token: Optional[str] = Field(None, max_length=200)
     api_key: Optional[str] = Field(None, max_length=200)
     client_version: str = Field("unknown", max_length=40)
     world: World = World()
     resume_session: Optional[str] = Field(None, max_length=64)
+    llm: Optional[LLMChoice] = None
 
 
 class RosterEntry(_Msg):
@@ -65,7 +80,7 @@ class MatchStart(_Msg):
     cover_points: list[Vec3] = Field(default_factory=list, max_length=MAX_COVER_POINTS)
     contested: list[Vec3] = Field(default_factory=list, max_length=64)
     # Playable area as two opposite corners in client units. Pygame default: (0,0,0)-(800,0,600).
-    # UE5 should send its level bounds; without them targets are only loosely clamped.
+    # Clients with another frame should send their bounds; without them targets are only loosely clamped.
     world_bounds: Optional[tuple[Vec3, Vec3]] = None
 
 

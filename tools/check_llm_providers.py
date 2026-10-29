@@ -3,7 +3,8 @@
     python -m tools.check_llm_providers
 
 Checks the portable schema, answer normalisation, the OpenAI-compatible fallback ladder and
-parameter fallbacks, the Anthropic forced tool call, key resolution, that errors never contain
+parameter fallbacks, the Anthropic forced tool call, that keys come only from the player (never
+the environment), that errors never contain
 keys, and that consented web players never reach a third-party model unless allowed.
 """
 import json
@@ -15,7 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import httpx  # noqa: E402
 
 from brain.llm.providers import (AnthropicEngine, OpenAICompatEngine, ProviderError, make_engine,  # noqa: E402
-                                 normalize_orders, portable_schema, resolve_key)
+                                 normalize_orders, portable_schema)
 
 SCHEMA = {"type": "object", "properties": {
     "orders": {"type": "array", "prefixItems": [
@@ -105,17 +106,18 @@ check("anthropic tool input normalised", at["orders"][1]["bot_id"] == "1" and at
 check("anthropic request has forced tool and system", abody["tool_choice"] == {"type": "tool", "name": "issue_orders"}
       and abody["system"] == "sys" and abody["tools"][0]["input_schema"]["properties"]["orders"]["type"] == "object")
 
-# 4. keys: explicit > env > file; local servers never get the key file
-os.environ["AA_TEST_KEY"] = "env-key"
-check("env key used", resolve_key(None, "AA_TEST_KEY", "") == "env-key")
-check("explicit key wins", resolve_key("explicit", "AA_TEST_KEY", "") == "explicit")
+# 4. keys: only the player's explicit key; never the environment
+os.environ["OPENAI_API_KEY"] = "env-key-must-not-be-used"
+try:
+    make_engine("openai", model="m")
+    check("environment key is ignored (no key = error)", False)
+except ValueError as e:
+    check("environment key is ignored (no key = error)", "no API key" in str(e))
+del os.environ["OPENAI_API_KEY"]
+explicit = make_engine("openai", model="m", api_key="player-key")
+check("player's explicit key used", explicit._headers.get("Authorization") == "Bearer player-key")
 local = make_engine("ollama", model="any-model")
 check("local preset: no key, not third party", "Authorization" not in local._headers and not local.third_party)
-try:
-    make_engine("openai", model="m", api_key_env="AA_MISSING_KEY", key_file="")
-    check("missing key for a cloud preset is an error", False)
-except ValueError as e:
-    check("missing key for a cloud preset is an error", "no API key" in str(e))
 
 # 5. privacy: web (consented) matches never use a third-party model unless allowed
 def llm_used(role: str, allow: bool) -> bool:

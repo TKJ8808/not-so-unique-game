@@ -4,7 +4,9 @@
   (the engine serialises anyway); several for remote APIs, where requests can overlap.
 - Each match has one pending slot; a new request replaces the old one (latest only).
 - Requests older than `max_age_s` or whose roster changed are dropped as stale.
-- At most `max_active` matches may use the LLM; others get template orders only.
+- At most `max_active` matches may use the shared (server) engine; others get template orders only.
+  A request may carry its own engine (a player's own API key); those matches do not count
+  against the cap, since they do not use the server's model.
 - Results are delivered through a callback; metrics track latency and validity.
 """
 from __future__ import annotations
@@ -27,18 +29,20 @@ class LLMRequest:
     roster_key: tuple
     ctx: PromptContext
     created: float = field(default_factory=time.monotonic)
+    engine: object = field(default=None, repr=False)     # the player's own engine; None = shared engine
 
 
 class LLMScheduler:
     def __init__(self, engine, deliver, max_active: int = 4, max_age_s: float = 8.0, repair: bool = True,
                  workers: int = 1):
-        self.engine = engine
+        self.engine = engine            # shared engine (the server's own model), or None
         self.deliver = deliver          # deliver(match_id, window_id, ValidationResult, meta)
         self.max_active = max_active
         self.max_age_s = max_age_s
         self.repair = repair
         self._slots: "OrderedDict[str, LLMRequest]" = OrderedDict()
         self._active: set = set()
+        self._shared: set = set()       # active matches that use the shared engine
         self._current_roster: dict = {}
         self._cv = threading.Condition()
         self._stats_lock = threading.Lock()
@@ -58,19 +62,25 @@ class LLMScheduler:
             self.stats[key] += n
 
     # ------------------------------------------------------------- public
-    def register(self, match_id: str) -> bool:
+    def register(self, match_id: str, shared: bool = True) -> bool:
+        """shared: the match uses the server's engine (counted against max_active)."""
         with self._cv:
             if match_id in self._active:
                 return True
-            if len(self._active) >= self.max_active:
-                self._count("rejected_cap")
-                return False
+            if shared:
+                if self.engine is None:
+                    return False
+                if len(self._shared) >= self.max_active:
+                    self._count("rejected_cap")
+                    return False
+                self._shared.add(match_id)
             self._active.add(match_id)
             return True
 
     def unregister(self, match_id: str) -> None:
         with self._cv:
             self._active.discard(match_id)
+            self._shared.discard(match_id)
             self._slots.pop(match_id, None)
             self._current_roster.pop(match_id, None)
 
@@ -105,6 +115,7 @@ class LLMScheduler:
             return round(lat[min(len(lat) - 1, int(p * len(lat)))], 3) if lat else None
         done = max(1, self.stats["completed"])
         return dict(self.stats, p50_s=pct(0.5), p95_s=pct(0.95), active_matches=len(self._active),
+                    player_key_matches=len(self._active) - len(self._shared),
                     valid_rate=round(self.stats["valid"] / done, 3),
                     fallback_rate=round(1 - self.stats["valid"] / done, 3) if self.stats["completed"] else None,
                     workers=len(self._threads), last_error=self.last_error[:200],
@@ -134,21 +145,29 @@ class LLMScheduler:
             if self._stale(req):
                 self._count("stale_dropped")
                 continue
+            engine = req.engine or self.engine
+            if engine is None:
+                self._count("stale_dropped")
+                continue
             t0 = time.monotonic()
             try:
                 schema = request_schema(req.ctx)
-                raw = self.engine.chat(SYSTEM_PROMPT, build_prompt(req.ctx), schema)
+                raw = engine.chat(SYSTEM_PROMPT, build_prompt(req.ctx), schema)
                 res = validate_output(raw, req.ctx)
                 repaired = False
                 if not res.ok and self.repair and time.monotonic() - req.created < self.max_age_s / 2:
                     fix = (build_prompt(req.ctx) + f"\n\nYour previous answer was rejected: {res.error}. "
                            "Return corrected JSON only.")
-                    raw = self.engine.chat(SYSTEM_PROMPT, fix, schema)
+                    raw = engine.chat(SYSTEM_PROMPT, fix, schema)
                     res = validate_output(raw, req.ctx)
                     repaired = res.ok
             except Exception as exc:  # engine failure must never kill the worker
                 self._count("errors")
-                self.last_error = f"{type(exc).__name__}: {exc}"[:300]
+                text = f"{type(exc).__name__}: {exc}"
+                if req.engine is not None:
+                    # a player's provider may echo part of their key in its error text: keep the status only
+                    text = ": ".join(text.split(": ")[:2]) + " (player key)"
+                self.last_error = text[:300]
                 log.warning("LLM generation failed: %s", self.last_error)
                 continue
             dt = time.monotonic() - t0

@@ -21,7 +21,6 @@ class Settings:
     max_message_bytes: int = 64 * 1024
     msg_rate_per_s: float = 20.0            # web clients (10 Hz state + events)
     msg_burst: float = 40.0
-    ue5_msg_rate_per_s: float = 300.0       # trusted local game client (legacy BP sends telemetry every tick)
     sim_msg_rate_per_s: float = 5000.0      # headless mock clients run faster than real time
     consent_per_ip_per_hour: int = 10
     max_matches: int = 20
@@ -31,26 +30,27 @@ class Settings:
     order_resend_s: float = 6.0
     order_move_threshold_m: float = 1.5
     window_s: float = 20.0
+    # Players' own cloud keys (hello.llm): each player's bots are commanded by the model they chose,
+    # billed to their key. The key lives in memory for the session only. See docs/llm_providers.md.
+    llm_player_keys: bool = True
+    # The server's own model for players without a key. No API keys here: only models that run
+    # without one (see docs/llm_providers.md):
+    #   "local"  - a GGUF file through llama.cpp (llm_model_path, default models/qwen2.5-1.5b...)
+    #   a local server preset: ollama, lmstudio, llamacpp, vllm (or "openai" + llm_base_url on this machine)
     llm_enabled: bool = False
-    # Which model commands the bots (see docs/llm_providers.md):
-    #   "local"     - a GGUF file through llama.cpp (llm_model_path, default models/qwen2.5-1.5b...)
-    #   "openai"    - any OpenAI-compatible API (llm_preset or llm_base_url, plus llm_model)
-    #   "anthropic" - the Anthropic Messages API (llm_model)
-    #   or a preset name: gemini, groq, openrouter, together, deepseek, mistral, xai, ollama, lmstudio, ...
     llm_provider: str = "local"
     llm_preset: str | None = None
     llm_base_url: str | None = None
     llm_model: str | None = None
     llm_model_path: str | None = None
-    llm_api_key_env: str | None = None      # environment variable with the key; else data/llm_api_key
     llm_timeout_s: float = 6.0
     llm_temperature: float = 0.2
     llm_structured: str = "auto"            # auto | json_schema_strict | json_schema | json_object | none
-    llm_workers: int = 0                    # 0 = 1 for local models, 4 for remote APIs
-    # Matches from consented web players never go to a third-party API unless this is set
-    # (and the consent text says so).
+    llm_workers: int = 0                    # 0 = 1 for a local model alone, 8 when players bring keys
+    # Matches from consented web players never go to a third-party API through the server's model
+    # unless this is set (and the consent text says so). A player's own key is their choice.
     llm_allow_third_party_for_web: bool = False
-    llm_max_active: int = 4
+    llm_max_active: int = 4                 # matches sharing the server's model at once
     llm_cadence_s: float = 8.0
     llm_max_age_s: float = 8.0
     influence_cap_per_day: int = 240        # max policy updates per anonymous player per 24 h

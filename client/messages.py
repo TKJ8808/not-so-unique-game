@@ -17,13 +17,17 @@ def _v(frame: WorldFrame, x: float, y: float, z: float) -> list[float]:
 
 
 def hello(role: str, client_version: str, api_key: str | None = None, token: str | None = None,
-          frame: WorldFrame = PYGAME, resume_session: str | None = None) -> dict:
+          frame: WorldFrame = PYGAME, resume_session: str | None = None, llm: dict | None = None) -> dict:
+    """api_key: the server's client key (trusted desktop/sim clients). llm: the player's own model,
+    {"preset", "model", "api_key"}, used by the server for this session only."""
     m = {"type": "hello", "protocol": 1, "role": role, "client_version": client_version,
          "world": {"units_per_meter": frame.units_per_meter, "up_axis": frame.up_axis}}
     if api_key:
         m["api_key"] = api_key
     if token:
         m["token"] = token
+    if llm:
+        m["llm"] = {"preset": llm["preset"], "model": llm["model"], "api_key": llm["api_key"]}
     if resume_session:
         m["resume_session"] = resume_session
     return m

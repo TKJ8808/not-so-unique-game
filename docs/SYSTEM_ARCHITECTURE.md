@@ -7,10 +7,11 @@ Adaptive Arena is a shooter whose enemy bots are commanded by an adaptive AI. A 
 ## 1. Components
 
 ```
- Pygame desktop client (client/)     Browser build (web/, pygbag)       UE5 game (ElderRIng 5.8)
-   offline: brain in-process           WebSocket v1 + consent token        WebSocket v1 + API key,
-   server: WebSocket v1 + API key                │                         or the legacy /ws shim
-          └──────────────────────────────────────┼───────────────────────────────────┘
+ Pygame desktop client (client/)                 Browser build (web/, pygbag)
+   offline: brain in-process                       WebSocket v1 + consent token
+   server: WebSocket v1 + client key or token      (+ the player's own model key)
+   (+ the player's own model key)                            │
+          └──────────────────────────────────────┬───────────┘
                                                  ▼
                         Brain server  server/app.py  (FastAPI + uvicorn, 127.0.0.1:8000)
                                                  │
@@ -19,7 +20,8 @@ Adaptive Arena is a shooter whose enemy bots are commanded by an adaptive AI. A 
    MatchSession per match              Shared live policy                      LLM scheduler
    server/session.py                   server/policy_store.py                  brain/llm/scheduler.py
    frames, roster, orders,             LinUCB snapshots, freeze,               one GPU worker, latest-only,
-   plausibility gate, storage          rollback, influence caps                stale drop, cap of LLM matches
+   plausibility gate, storage,         rollback, influence caps                stale drop; the player's own
+   the player's engine (memory only)                                           engine, else the server model
             │
             ▼
    MatchBrain  brain/match_brain.py  (same code in the simulator, the server and the offline client)
@@ -34,9 +36,9 @@ Adaptive Arena is a shooter whose enemy bots are commanded by an adaptive AI. A 
 | `brain/policy/linucb.py` | Disjoint LinUCB: designer priors and simulation pretraining as warm start, discount gamma 0.995, softmax selection (tau 0.1) over UCB scores (alpha 0.5), logged propensities, atomic save and load |
 | `brain/policy/baselines.py` | Designer table, fixed plan, random, legacy (port of `meta_controller.py`), oracle (simulation only) |
 | `brain/llm/` | Prompt, role-constrained action sets, per-request roster grammar, validator, llama.cpp engine (CUDA, `flash_attn=True`), scheduler |
-| `brain/protocol.py`, `brain/coords.py` | Protocol v1 message models; client frames (Pygame: meters, Y up; UE5: centimeters, Z up) |
+| `brain/protocol.py`, `brain/coords.py` | Protocol v1 message models; client frames (Pygame: meters, Y up; other scales and Z-up frames are accepted) |
 | `brain/rules.py` | Safe AST evaluator for playbook conditions |
-| `server/` | App, sessions, security, storage, policy store, configuration, legacy UE5 shim, admin dashboard |
+| `server/` | App, sessions, security, storage, policy store, configuration, admin dashboard |
 | `sim/` | Headless simulator on the game's own arena, player physics and weapons; scripted archetype players |
 | `client/` | Desktop client: real input, the game's OpenGL renderer, HUD with the commander panel |
 | `tools/experiments/` | Experiment program, runner, results DB, statistics, report |
@@ -67,20 +69,21 @@ Operations: freeze and unfreeze updates, roll back to any kept snapshot (`/admin
 ## 4. Interfaces
 
 - **Protocol v1** (WebSocket `/v1/ws`): `hello` → `welcome`, `match_start` → `match_ack`, `state`, `events`, `order_result`, `bot_spawned` / `bot_removed`, `match_end` → `match_summary`; server messages `plan`, `orders`, `broadcast`, `error`. Full reference: `docs/protocol_v1.md`.
-- **UE5**: `docs/ue5_integration_guide.md`. The legacy `/ws` shim serves the current NeuralAIComponent messages from local connections only.
+- **Players' model keys**: `hello.llm` carries the player's own cloud model and key; the server uses it for that session only (`docs/llm_providers.md`).
 - **HTTP**: `POST /v1/consent`, `POST /v1/data/delete`, `GET /v1/health`; admin pages under `/admin` (loopback only).
 
 ## 5. Security and privacy
 
 | Measure | Detail |
 |---|---|
-| Authentication | Browser: consent token (HMAC, 30 days) and an allowed Origin. UE5, desktop, sim: API key (`data/ue5_api_key`) |
-| Local-only endpoints | `/admin/*` and the legacy `/ws` refuse anything that is not a direct loopback request, including tunnelled requests |
-| Limits | 64 KB per message; 20 messages/s for web and desktop, 300/s for UE5; 10 consents per IP per hour; 20 concurrent matches |
+| Authentication | Browser: consent token (HMAC, 30 days) and an allowed Origin. Desktop and sim on trusted machines: client key (`data/client_api_key`) |
+| Model API keys | Only the player's own, from `hello.llm`: fixed cloud presets only, kept in memory for the session, never stored or logged. The server never reads keys from environment variables or files |
+| Local-only endpoints | `/admin/*` refuses anything that is not a direct loopback request, including tunnelled requests |
+| Limits | 64 KB per message; 20 messages/s for web and desktop; 10 consents per IP per hour; 20 concurrent matches |
 | Input safety | Pydantic validation of every message; parameterized SQL; no `eval` |
 | Stored data | `data/brain.db`: random player IDs, hashed IPs and tokens, matches, windows (features, plan, reward), event batches. No names, raw keys or text |
 | Deletion | `POST /v1/data/delete` removes a player's rows; updates already applied to the policy remain |
-| Secrets | `data/secret.key`, `data/ue5_api_key`, `data/admin.key` (gitignored) |
+| Secrets | `data/secret.key`, `data/client_api_key`, `data/admin.key` (gitignored) |
 
 ## 6. Measured performance
 
@@ -101,4 +104,3 @@ Operations: freeze and unfreeze updates, roll back to any kept snapshot (`/admin
 - All learning results come from scripted simulated players. Validation with people needs ethics approval and has not started.
 - Bot movement changes difficulty more than plan choice does (`docs/simulator.md`).
 - Within a 30-match career the policy's plan choices stay close to uniform.
-- The UE5 game uses NavMesh movement, which was approximated by A* in the simulator.

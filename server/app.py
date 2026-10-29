@@ -6,9 +6,8 @@ Public (safe to expose through a tunnel; route only /v1/*):
     POST /v1/consent        anon_id + consent_version -> HMAC session token
     POST /v1/data/delete    token -> delete this player's stored data
     GET  /v1/health
-    WS   /v1/ws             protocol v1 (docs/protocol_v1.md)
+    WS   /v1/ws             protocol v1 (docs/protocol_v1.md); hello.llm carries the player's own model key
 Local only (direct loopback, no proxy headers):
-    WS   /ws                legacy shim for the current UE5 NeuralAIComponent
     GET  /admin             dashboard (asks for the admin key)
     GET  /admin/status, /admin/logs; POST /admin/policy/{freeze,unfreeze,rollback}   (X-Admin-Key)
 """
@@ -90,21 +89,23 @@ def build_hub(settings, engine=None) -> Hub:
     if engine is None and settings.llm_enabled:
         try:
             from brain.llm.providers import make_engine
+            # no api_key: the server's own model must run without one (players bring cloud keys)
             engine = make_engine(settings.llm_provider, preset=settings.llm_preset, base_url=settings.llm_base_url,
                                  model=settings.llm_model, model_path=settings.llm_model_path,
-                                 api_key_env=settings.llm_api_key_env, timeout_s=settings.llm_timeout_s,
-                                 temperature=settings.llm_temperature, structured=settings.llm_structured,
-                                 key_file=os.path.join(settings.data_dir, "llm_api_key"))
+                                 timeout_s=settings.llm_timeout_s, temperature=settings.llm_temperature,
+                                 structured=settings.llm_structured)
         except Exception as exc:
-            log.error("LLM disabled: %s", exc)
+            log.error("server LLM disabled: %s", exc)
             engine = None
-    if engine is not None:
+    if engine is not None or settings.llm_player_keys:
         from brain.llm.scheduler import LLMScheduler
-        info = getattr(engine, "info", lambda: {})()
-        workers = settings.llm_workers or (1 if info.get("provider") in ("local", "stub", None) else 4)
+        info = getattr(engine, "info", lambda: {})() if engine is not None else {}
+        local_only = engine is not None and info.get("provider") in ("local", "stub", None)
+        workers = settings.llm_workers or (8 if settings.llm_player_keys else (1 if local_only else 4))
         hub.scheduler = LLMScheduler(engine, hub.deliver_llm, max_active=settings.llm_max_active,
                                      max_age_s=settings.llm_max_age_s, workers=workers)
-        log.info("LLM commander: %s", info)
+        log.info("LLM commander: server model %s; players' own keys %s", info or "none",
+                 "accepted" if settings.llm_player_keys else "off")
         if info.get("third_party"):
             log.warning("LLM provider %s is a third-party service: game state of LLM-enabled matches is sent "
                         "to it. Web (consented) players are excluded unless llm_allow_third_party_for_web is "
@@ -185,7 +186,7 @@ def create_app(settings=None, engine=None) -> FastAPI:
         return {"deleted": counts, "note": "policy updates already applied cannot be separated from the model"}
 
     # ------------------------------------------------------------ websocket v1
-    async def _run_ws(ws: WebSocket, session: MatchSession, legacy=None):
+    async def _run_ws(ws: WebSocket, session: MatchSession):
         hub: Hub = ws.app.state.hub
         outbox: asyncio.Queue = asyncio.Queue(maxsize=1000)
         loop = asyncio.get_running_loop()
@@ -204,7 +205,6 @@ def create_app(settings=None, engine=None) -> FastAPI:
 
         send_task = asyncio.create_task(sender())
         rate = {"web": settings.msg_rate_per_s, "desktop": settings.msg_rate_per_s,
-                "ue5": settings.ue5_msg_rate_per_s,
                 "sim": settings.sim_msg_rate_per_s}.get(session.role, settings.msg_rate_per_s)
         bucket = TokenBucket(rate, max(settings.msg_burst, rate * 2))
         invalid = 0
@@ -221,11 +221,7 @@ def create_app(settings=None, engine=None) -> FastAPI:
                     invalid += 1
                 else:
                     try:
-                        data = json.loads(text)
-                        if legacy is not None:
-                            out = legacy.handle(data if isinstance(data, dict) else {})
-                        else:
-                            out = session.handle(parse_client_message(data))
+                        out = session.handle(parse_client_message(json.loads(text)))
                         for m in out:
                             await outbox.put(m)
                     except (ValueError, TypeError) as exc:
@@ -244,7 +240,7 @@ def create_app(settings=None, engine=None) -> FastAPI:
                 await asyncio.wait_for(send_task, timeout=2.0)
             except (asyncio.TimeoutError, Exception):
                 send_task.cancel()
-            if session.brain is not None and not legacy:
+            if session.brain is not None:
                 hub.suspended[session.session_id] = (session, time.monotonic())
             else:
                 session.close("abort")
@@ -280,35 +276,34 @@ def create_app(settings=None, engine=None) -> FastAPI:
             hub.counters["rejected_auth"] += 1
             await _reject(ws, "auth", "valid api_key required")
             return
+        player_engine, llm_error = _player_engine(hello, settings)
         session = None
         if hello.resume_session and hello.resume_session in hub.suspended:
             cand, _t = hub.suspended[hello.resume_session]
             if cand.anon_id == anon and cand.role == hello.role:
                 session = hub.suspended.pop(hello.resume_session)[0]
+                if player_engine is not None:
+                    session.drop_engine()
+                    session.engine = player_engine
         if session is None:
             try:
                 frame = WorldFrame(hello.world.units_per_meter, hello.world.up_axis)
             except ValueError as exc:
+                if player_engine is not None:
+                    getattr(player_engine, "_client", None) and player_engine._client.close()
                 await _reject(ws, "world", str(exc))
                 return
-            session = MatchSession(hub, hello.role, frame, anon, hello.client_version)
-        await ws.send_text(json.dumps({"type": "welcome", "session_id": session.session_id, "protocol": 1,
-                                       "policy_version": hub.policy_store.policy.version,
-                                       "resumed": session.brain is not None,
-                                       "llm": hub.scheduler is not None}))
+            session = MatchSession(hub, hello.role, frame, anon, hello.client_version, engine=player_engine)
+        sch = hub.scheduler
+        welcome = {"type": "welcome", "session_id": session.session_id, "protocol": 1,
+                   "policy_version": hub.policy_store.policy.version, "resumed": session.brain is not None,
+                   "llm": bool(sch and (session.engine is not None or sch.engine is not None)),
+                   "llm_source": ("player_key" if session.engine is not None
+                                  else "server" if sch and sch.engine is not None else None)}
+        if llm_error:
+            welcome["llm_error"] = llm_error
+        await ws.send_text(json.dumps(welcome))
         await _run_ws(ws, session)
-
-    @app.websocket("/ws")
-    async def ws_legacy(ws: WebSocket):
-        hub: Hub = ws.app.state.hub
-        if not is_direct_local(ws.client, ws.headers):
-            await ws.close(code=1008)
-            return
-        await ws.accept()
-        hub.counters["connections"] += 1
-        from server.legacy import LegacyAdapter, make_legacy_session
-        session = make_legacy_session(hub)
-        await _run_ws(ws, session, legacy=LegacyAdapter(session))
 
     # ------------------------------------------------------------ admin
     def admin_guard(request: Request):
@@ -363,6 +358,26 @@ def create_app(settings=None, engine=None) -> FastAPI:
         return HTMLResponse(DASHBOARD_HTML)
 
     return app
+
+
+def _player_engine(hello: Hello, settings):
+    """(engine, error) for the player's own model in hello.llm. Only fixed cloud presets are
+    accepted, so the server never connects to an address a player chose. The key stays in the
+    engine's request headers in memory; it is never stored or logged."""
+    choice = hello.llm
+    if choice is None:
+        return None, None
+    if not settings.llm_player_keys:
+        return None, "this server does not accept players' API keys"
+    from brain.llm.providers import CLOUD_PRESETS, make_engine
+    if choice.preset not in CLOUD_PRESETS:
+        return None, f"unknown provider; use one of: {', '.join(sorted(CLOUD_PRESETS))}"
+    try:
+        return make_engine(choice.preset, preset=choice.preset, model=choice.model, api_key=choice.api_key,
+                           timeout_s=settings.llm_timeout_s, temperature=settings.llm_temperature,
+                           structured=settings.llm_structured), None
+    except Exception as exc:  # noqa: BLE001 - messages from make_engine never contain the key
+        return None, str(exc)[:200]
 
 
 def _safe_put(q: asyncio.Queue, m) -> None:

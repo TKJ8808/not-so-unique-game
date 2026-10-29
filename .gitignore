@@ -22,7 +22,9 @@ htmlcov/
 *.key
 *.pem
 ai_keys.json
+client_api_key
 ue5_api_key
+llm_api_key
 
 # ---------------------------------------------------------------
 # Runtime data, logs, local models

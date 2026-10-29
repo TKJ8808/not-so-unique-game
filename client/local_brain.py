@@ -23,7 +23,8 @@ class LocalBrain:
         from server.app import build_hub
         from server.config import load_settings
         os.makedirs(data_dir, exist_ok=True)
-        self.settings = load_settings(data_dir, llm_enabled=False)      # the engine is passed in explicitly
+        # the engine (with the player's key, if any) is passed in explicitly
+        self.settings = load_settings(data_dir, llm_enabled=False, llm_player_keys=False)
         self.hub = build_hub(self.settings, engine)
 
     def transport_factory(self, url: str, hello: dict) -> "InProcessTransport":

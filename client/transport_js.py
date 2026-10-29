@@ -76,6 +76,12 @@ def take_result(slot: str) -> dict | None:
     return json.loads(raw)
 
 
+def ask(message: str, default: str = "") -> str | None:
+    """The browser's own text box (window.prompt). None if the player cancels."""
+    v = window().prompt(message, default)
+    return None if v is None or str(v) in ("null", "undefined") else str(v)
+
+
 def storage_get(key: str) -> str | None:
     v = window().localStorage.getItem(key)
     return None if v is None or str(v) in ("null", "undefined") else str(v)
