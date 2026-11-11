@@ -19,7 +19,7 @@ from operator import itemgetter
 import pygame
 
 from client.camera import Camera
-from client.models import FIGHTER_MUZZLE, bot_parts, fighter_parts
+from client.models import CROUCH_SQUASH, FIGHTER_MUZZLE, bot_parts, fighter_parts
 from settings import LOG_COLOR, LOG_GLOW, NEON_CYAN, NEON_GREEN, NEON_ORANGE, NEON_PINK, NEON_RED, NEON_YELLOW
 
 SKY_TOP = (3, 4, 12)
@@ -248,10 +248,13 @@ class SoftScene:
         fx, fz = math.sin(yr), -math.cos(yr)
         rot = (fx, fz, -fz, fx)                       # right = forward turned 90 degrees clockwise
         o = (x, y, z)
-        for c, half, color, edge in fighter_parts(act["color"], act.get("flash", 0.0), act.get("walk", 0.0)):
+        crouch = act.get("crouch", False)
+        for c, half, color, edge in fighter_parts(act["color"], act.get("flash", 0.0), act.get("walk", 0.0),
+                                                  crouch, act.get("parry", 0.0)):
             self._part(polys, o, rot, c, half, color, edge)
         if act.get("muzzle", 0.0) > 0:
             mx, my, mz = FIGHTER_MUZZLE
+            my *= CROUCH_SQUASH if crouch else 1.0
             tip = (x + fx * mz - fz * mx, y + my, z + fz * mz + fx * mx)
             self._point(polys, tip, 0.2, (255, 220, 110), WHITE)
         if act.get("shield", 0.0) > 0:

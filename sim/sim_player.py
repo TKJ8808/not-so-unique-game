@@ -14,6 +14,12 @@ from player import Player
 
 from sim.inputs import PlayerInput
 
+CROUCH_SPEED = 0.5          # movement speed factor while crouched
+CROUCH_GUN_Y = 0.8          # gun height above the feet while crouched (standing: 1.2)
+PARRY_WINDOW_S = 0.3        # how long a parry blocks
+PARRY_COOLDOWN_S = 1.2      # time from one parry to the next (window included)
+PARRY_ARC_DEG = 70.0        # blocks hits arriving within this angle of where the fighter faces
+
 
 class SimShot:
     """Lightweight projectile description; GameSim turns it into a SimBullet."""
@@ -31,10 +37,28 @@ class SimPlayer(Player):
         super().__init__(pos)
         self.vx = 0.0
         self.vz = 0.0
+        self.crouching = False
+        self.parry_timer = 0.0           # > 0 while a parry blocks
+        self.parry_cooldown = 0.0
+
+    def parry_blocks(self, from_x: float, from_z: float) -> bool:
+        """True if a hit coming from (from_x, from_z) lands on an active parry (in front of us)."""
+        if self.parry_timer <= 0:
+            return False
+        dx, dz = from_x - self.x, from_z - self.z
+        if abs(dx) + abs(dz) < 1e-6:
+            return True
+        to_src = math.degrees(math.atan2(dx, -dz))
+        return abs(((to_src - self.yaw + 540.0) % 360.0) - 180.0) <= PARRY_ARC_DEG
 
     def apply_input(self, inp: PlayerInput, dt: float, arena) -> list[SimShot]:
         self.melee_attack_requested = False
         self.melee_attack_damage = 0.0
+        self.crouching = bool(inp.crouch) and self.grounded
+        self.parry_timer = max(0.0, self.parry_timer - dt)
+        self.parry_cooldown = max(0.0, self.parry_cooldown - dt)
+        if inp.parry and self.parry_cooldown <= 0:
+            self.parry_timer, self.parry_cooldown = PARRY_WINDOW_S, PARRY_COOLDOWN_S
 
         self.yaw = (self.yaw + inp.yaw_delta) % 360.0
         self.pitch = max(-65.0, min(65.0, self.pitch + inp.pitch_delta))
@@ -53,7 +77,7 @@ class SimPlayer(Player):
             self.vy = JUMP_FORCE
             self.grounded = False
 
-        if inp.dash and not self.dashing and self.moving:
+        if inp.dash and not self.dashing and self.moving and not self.crouching:
             self.dashing = True
             self.dash_timer = PLAYER_DASH_DUR
             self.dash_dir = (move_x, move_z)
@@ -65,7 +89,7 @@ class SimPlayer(Player):
                 self.dashing = False
             cur_x, cur_z = self.dash_dir
         else:
-            spd = self.speed * (1.4 if self.speed_timer > 0 else 1.0)
+            spd = self.speed * (1.4 if self.speed_timer > 0 else 1.0) * (CROUCH_SPEED if self.crouching else 1.0)
             cur_x, cur_z = (move_x, move_z) if self.moving else (0.0, 0.0)
 
         old_x, old_z = self.x, self.z
@@ -116,7 +140,8 @@ class SimPlayer(Player):
         dir_x = math.cos(rad_pitch) * math.sin(rad_yaw)
         dir_y = math.sin(rad_pitch)
         dir_z = -math.cos(rad_pitch) * math.cos(rad_yaw)
-        spawn = (self.x + dir_x * 0.8, self.y + 1.2 + dir_y * 0.8, self.z + dir_z * 0.8)
+        gun_y = CROUCH_GUN_Y if self.crouching else 1.2
+        spawn = (self.x + dir_x * 0.8, self.y + gun_y + dir_y * 0.8, self.z + dir_z * 0.8)
 
         if inp.fire and weapon.can_fire():
             weapon.fire()

@@ -60,6 +60,14 @@ SCHEMA = {"type": "object",
           "required": ["tactic", "reason", "say"]}
 
 
+def short_error(exc: Exception) -> str:
+    """A model failure in words for the HUD (a slow model is not 'failing', it is slow)."""
+    name = type(exc).__name__
+    if "timeout" in name.lower() or "timed out" in str(exc).lower():
+        return "slow: no answer within 60 s, the playbook plays meanwhile"
+    return f"{name}: {exc}"[:160]
+
+
 def compass(dx: float, dz: float) -> str:
     """Direction word for an offset on the ground plane (north is -z, as in the game)."""
     ang = (math.degrees(math.atan2(dx, -dz)) + 360.0) % 360.0
@@ -133,7 +141,7 @@ class DecisionWorker:
                     self.last_error = f"unknown tactic {tactic!r}"
             except Exception as exc:  # noqa: BLE001 - a failed call must never stop the game
                 self.errors += 1
-                self.last_error = f"{type(exc).__name__}: {exc}"[:160]
+                self.last_error = short_error(exc)
             self.calls += 1
             dt = time.perf_counter() - t0
             self.latencies.append(dt)

@@ -1,0 +1,17 @@
+{
+  "name": "elder-mind-multiplayer",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Colyseus server for Elder Mind's multiplayer fights: lobby and message relay (the host PC runs the match).",
+  "main": "index.js",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "colyseus": "^0.18.10"
+  }
+}

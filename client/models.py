@@ -24,19 +24,28 @@ def scale(c, k):
     return (min(255, int(c[0] * k)), min(255, int(c[1] * k)), min(255, int(c[2] * k)))
 
 
-def fighter_parts(color, flash: float = 0.0, walk: float = 0.0) -> list:
-    """A soldier the size of the player's hitbox (about 1.75 m): legs, torso, helmet, visor, rifle."""
+CROUCH_SQUASH = 0.62                     # a crouched fighter is drawn this much lower (heights scaled)
+
+
+def fighter_parts(color, flash: float = 0.0, walk: float = 0.0, crouch: bool = False, parry: float = 0.0) -> list:
+    """A soldier the size of the player's hitbox (about 1.75 m): legs, torso, helmet, visor, rifle.
+    crouch: squashed to the crouched hitbox's height. parry > 0: the arms flash white (blocking)."""
     base = lerp(color, WHITE, min(1.0, flash / 0.15)) if flash > 0 else color
     dark = scale(base, 0.42)
     helmet = lerp(base, WHITE, 0.25)
     edge = lerp(base, WHITE, 0.55)
-    swing = math.sin(walk) * 0.14
-    return [((-0.14, 0.42, swing), (0.1, 0.42, 0.11), dark, None),
-            ((0.14, 0.42, -swing), (0.1, 0.42, 0.11), dark, None),
-            ((0.0, 1.08, 0.0), (0.3, 0.3, 0.17), base, edge),
-            ((0.0, 1.58, 0.0), (0.15, 0.16, 0.15), helmet, edge),
-            ((0.0, 1.6, 0.16), (0.12, 0.045, 0.02), VISOR, None),
-            ((0.22, 1.14, 0.36), (0.05, 0.06, 0.3), GUN, edge)]
+    gun = lerp(GUN, WHITE, 0.8) if parry > 0 else GUN
+    swing = math.sin(walk) * (0.07 if crouch else 0.14)
+    parts = [((-0.14, 0.42, swing), (0.1, 0.42, 0.11), dark, None),
+             ((0.14, 0.42, -swing), (0.1, 0.42, 0.11), dark, None),
+             ((0.0, 1.08, 0.0), (0.3, 0.3, 0.17), base, edge),
+             ((0.0, 1.58, 0.0), (0.15, 0.16, 0.15), helmet, edge),
+             ((0.0, 1.6, 0.16), (0.12, 0.045, 0.02), VISOR, None),
+             ((0.22, 1.14, 0.36), (0.05, 0.06, 0.3), gun, WHITE if parry > 0 else edge)]
+    if crouch:
+        k = CROUCH_SQUASH
+        parts = [((c[0], c[1] * k, c[2]), (h[0], h[1] * k, h[2]), col, e) for c, h, col, e in parts]
+    return parts
 
 
 FIGHTER_MUZZLE = (0.22, 1.15, 0.72)      # rifle tip in model space

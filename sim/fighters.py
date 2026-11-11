@@ -4,6 +4,10 @@ Each fighter is driven by a controller that returns a PlayerInput every step: a 
 and mouse), a scripted agent, or an LLM pilot (client/pilot.py). Because AI fighters use exactly
 the player's body, a duel against an LLM is fair: it moves, aims and shoots under the same rules.
 
+Crouch (C) makes a fighter a lower, smaller target at half speed; parry (K) blocks bullets and
+melee arriving from the front for 0.3 s (once every 1.2 s). Both are part of every fighter's body,
+so human players and AIs have them alike.
+
 Modes are just team assignments: duel (2 fighters), free-for-all (everyone on their own team),
 teams (2v2, 3v3). First fighter or team to `kills_to_win` kills wins, or the most kills when time
 runs out. Dead fighters respawn after `respawn_s` away from their enemies.
@@ -17,9 +21,11 @@ from arena import Arena
 from settings import WALL_HEIGHT
 from sim.game import DT, _seg_sphere
 from sim.grid import GridIndex
-from sim.sim_player import SimPlayer
+from sim.sim_player import PARRY_WINDOW_S, SimPlayer
 
 ZONE_RADIUS = 70.0
+CROUCH_CENTER_Y = 0.5       # crouched hit sphere: centre above the feet and radius (standing 0.8, 0.75)
+CROUCH_RADIUS = 0.55
 PICKUP_RESPAWN_S = 15.0
 PICKUP_KINDS = ["health", "ammo", "health", "shield", "speed", "triple_shot"]
 
@@ -237,10 +243,9 @@ class FighterMatch:
             for s in p.apply_input(inp, DT, self.arena):
                 self.bullets.append(FighterBullet(s.pos, s.dir, s.speed, s.damage, f.id, f.team))
                 f.events.append({"t": t, "kind": "shot"})
-            if p.melee_attack_requested:
-                for e in self.fighters:
-                    if e.team != f.team and e.alive and math.hypot(e.body.x - p.x, e.body.z - p.z) <= 1.8:
-                        self._hit(f, e, p.melee_attack_damage)
+            if inp.parry and p.parry_timer >= PARRY_WINDOW_S - 1e-9:
+                f.events.append({"t": t, "kind": "parry_start"})
+            self._melee(f)
             p.update(DT)
         self._update_pickups()
         self._update_bullets()
@@ -257,11 +262,23 @@ class FighterMatch:
             return
         for s in p.apply_input(inp, DT, self.arena):
             self.bullets.append(FighterBullet(s.pos, s.dir, s.speed, s.damage, f.id, f.team))
-        if p.melee_attack_requested:
-            for e in self.fighters:
-                if e.team != f.team and e.alive and math.hypot(e.body.x - p.x, e.body.z - p.z) <= 1.8:
-                    self._hit(f, e, p.melee_attack_damage)
+        self._melee(f)
         p.update(DT)
+
+    def _melee(self, f: Fighter) -> None:
+        p = f.body
+        if not p.melee_attack_requested:
+            return
+        for e in self.fighters:
+            if e.team != f.team and e.alive and math.hypot(e.body.x - p.x, e.body.z - p.z) <= 1.8:
+                if e.body.parry_blocks(p.x, p.z):
+                    self._parried(e, f)
+                else:
+                    self._hit(f, e, p.melee_attack_damage)
+
+    def _parried(self, target: Fighter, shooter: Fighter) -> None:
+        target.events.append({"t": self.t, "kind": "parry", "source": shooter.id})
+        shooter.events.append({"t": self.t, "kind": "parried", "target": target.id})
 
     def _hit(self, shooter: Fighter, target: Fighter, amount: float) -> None:
         tb = target.body
@@ -308,10 +325,14 @@ class FighterMatch:
                 if f.team == bl.team or not f.alive or f.id == bl.owner:
                     continue
                 b = f.body
-                if _seg_sphere(x0, y0, z0, x1, y1, z1, b.x, b.y + 0.8, b.z, 0.75):
+                cy, r = (b.y + CROUCH_CENTER_Y, CROUCH_RADIUS) if b.crouching else (b.y + 0.8, 0.75)
+                if _seg_sphere(x0, y0, z0, x1, y1, z1, b.x, cy, b.z, r):
                     shooter = self.fighters[bl.owner]
-                    shooter.body.shots_hit += 1
-                    self._hit(shooter, f, bl.damage)
+                    if b.parry_blocks(x0, z0):
+                        self._parried(f, shooter)
+                    else:
+                        shooter.body.shots_hit += 1
+                        self._hit(shooter, f, bl.damage)
                     hit = True
                     break
             if hit:

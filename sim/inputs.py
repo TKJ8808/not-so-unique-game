@@ -21,5 +21,7 @@ class PlayerInput:
     dash: bool = False
     weapon_slot: int | None = None
     use: bool = False
+    crouch: bool = False          # held: lower and smaller target, half speed (fighter arena)
+    parry: bool = False           # pressed: block frontal bullets and melee for a moment (fighter arena)
     # (time offset inside the step in seconds, category) for telemetry
     key_events: list = field(default_factory=list)

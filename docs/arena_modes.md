@@ -46,8 +46,71 @@ commander: 3 of 3 answers usable, 1.3 s each" for Qwen2.5-1.5B on this laptop.
 
 ## 3. How an AI fighter works
 
-A language model is far too slow to press keys 20 times a second, so it plays like a coach
-calling plays (`client/pilot.py`):
+The setup screen's "How AIs with a model play" picks one of two ways (`--control` on the
+command line). The built-in playbook always calls tactics.
+
+### 3a. Presses every key (`client/key_pilot.py`)
+
+The model plays the fighter itself on its own keyboard. Nothing else steers: no scripted aim,
+movement or tactics. The only help is what a shooter does by itself (reload an empty gun, switch
+to the other weapon when one is out of ammo).
+
+| Key the model writes | Key on screen | Does | Lasts |
+|---|---|---|---|
+| `U` / `D` | ↑ / ↓ | forward / back | 0.3 s |
+| `L` / `R` | ← / → | turn 10° | one step |
+| `N` / `M` | ‹ / › | turn 2° (fine aim) | one step |
+| `Q` / `E` | Q / E | strafe left / right | 0.3 s |
+| `J` | SPACE | jump | one step |
+| `X` | SHIFT | dash | 0.2 s |
+| `C` | C | crouch | 0.5 s |
+| `K` | K | parry | one step (blocks for 0.3 s) |
+| `S` | S | shoot | 0.15 s |
+| `W` | wait | nothing | 0.25 s |
+
+`U+S` presses two keys together (a move or crouch with shoot, jump or dash).
+
+**One request:**
+1. A situation report of about 90 tokens: health, weapon and ammo, crouch and parry state, free
+   distance ahead, left, right and back, each enemy's direction as the turn keys that face it
+   (with lead for a moving target, for example `aim R R M (+23) 14m, visible, hp 60, aiming at
+   you`), incoming bullets, the nearest pickups, and damage dealt and taken in the last 2 s.
+2. Twelve fixed few-shot examples go before it. Their aim hints are made by the same function
+   as the real ones, so examples and game never disagree.
+3. The model answers with up to 6 presses and a newline. On local models a GBNF grammar allows
+   nothing else; remote answers are parsed leniently (only the first letter of a word counts).
+
+**Speed:**
+- **Streaming:** each key is pressed the moment its token arrives, so the fighter moves after
+  the first token, not after the whole answer.
+- **Fixed prefix:** the system prompt and examples stay the same, so llama.cpp keeps them in its
+  KV cache and only the new situation is processed.
+- **Short answers:** at most 20 output tokens.
+- **Overlap:** the next request goes out when the queued keys will run out before the model's
+  usual first-key time, so a fast model never leaves the fighter idle.
+- **Interrupts:** taking damage asks for new keys (at most every 0.6 s). A new answer replaces
+  the queued keys of the old one; the press in progress finishes first.
+- **Thinking off (cloud models):** key requests send `reasoning_effort` `none`, then `minimal`,
+  then `low` if a provider refuses a value, and drop it for models that refuse the parameter
+  (`brain/llm/providers.py`). Local servers never get it.
+
+**Covering the model's delay (Godot game, off with `--keys-v1`):**
+- **Aim lead:** for a visible enemy, the aim hint points where it will be when the answer's
+  shot goes out: both fighters' positions are moved on by their speed times the measured
+  first-key time plus 0.15 s (at most 0.8 s). The Godot rifle is hitscan, so this is the whole lead.
+- **Glide:** out of keys, the fighter keeps the last move it was given (say a strafe) for up to
+  1 s while there are 2 m of room that way. It never shoots or turns without the model. Time
+  out of keys for 0.3 s or more still counts as "not the model" in the results.
+
+Why not DPDK or a WebSocket between model and fighter: DPDK speeds up network cards on Linux
+servers at millions of packets per second, which is not the bottleneck here. A local model runs
+in the game's own process, so its keys reach the fighter through an in-memory queue in
+microseconds. A cloud model can only be reached over HTTPS, and its tokens already arrive
+streamed (server-sent events). The time that counts is the model's own time to the first token.
+
+### 3b. Calls tactics (`client/pilot.py`)
+
+The model plays like a coach calling plays:
 
 1. Every 2.5 s (sooner when it takes damage) the pilot writes a short situation report: time
    and score, its own health, weapon and ammo, where each enemy is (visible, last seen, or
@@ -126,9 +189,16 @@ thinks (decision quality only), `fast` never waits (slow models fall back to the
 
 ## 7. Controls
 
-WASD move, mouse aim, left click fire, Space jump, Shift dash, 1–7 weapons, V first or third
-person, Esc pause (Q in the pause screen leaves the match), F1 controls. On the end screen,
+WASD move, mouse aim, left click fire, Space jump, Shift dash, C crouch (hold), K parry, 1–7
+weapons, V first or third person, Esc pause (Q in the pause screen leaves the match), F1 controls. On the end screen,
 Enter plays again and Esc goes back to the menu. Watching: Tab or 1–9 changes the fighter.
+
+Every fighter (you and every AI) has the same two extra moves:
+- **Crouch:** while held you are a lower, smaller target (hit sphere centre 0.5 m instead of
+  0.8 m, radius 0.55 m instead of 0.75 m) and walk at half speed. Your gun is lower too, so
+  low cover blocks your shots as well as theirs.
+- **Parry:** blocks bullets and melee arriving within 70° of where you face for 0.3 s, once
+  every 1.2 s.
 
 ## 8. Files
 
@@ -139,7 +209,9 @@ Enter plays again and Esc goes back to the menu. Watching: Tab or 1–9 changes 
 | `client/arena_app.py` | Fighter match loop, cameras, spectating; `make_slots` builds rosters |
 | `client/arena_hud.py` | Scoreboard, AI cards, name tags, speech bubbles, kill feed, chat, end table |
 | `client/pilot.py` | The LLM pilot, its worker thread, fighter fire control, `test_pilot` |
-| `sim/fighters.py` | Multi-fighter match with the player's body for everyone |
+| `client/key_pilot.py` | The key pilot: AI keyboard, streaming key parser, key executor, few-shot prompt, situation report, `test_key_pilot` |
+| `tools/key_pilot_bench.py` | Time to the first key and aim-following on real situations |
+| `sim/fighters.py` | Multi-fighter match with the player's body for everyone; crouch hitbox and parry |
 | `client/models.py` | Box models of fighters and bots, shared by both renderers |
 | `client/scene_gl.py`, `client/scene_soft.py` | OpenGL and software renderers with the same `draw_world` API |
 | `client/chatter.py` | Commander line banks without repeats |

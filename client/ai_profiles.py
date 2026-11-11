@@ -303,8 +303,14 @@ _engines: dict = {}
 _lock = threading.Lock()
 
 
-def engine_for(profile: AIProfile, timeout_s: float = 8.0):
-    """The engine for a profile (created once, shared). None for the playbook-only profile."""
+REMOTE_TIMEOUT_S = 60.0      # a slow model still plays: the game never waits, it uses each answer when it comes
+SLOW_S = 5.0                 # answers slower than this: the Test stops after one, and says the model is slow
+
+
+def engine_for(profile: AIProfile, timeout_s: float = REMOTE_TIMEOUT_S):
+    """The engine for a profile (created once, shared). None for the playbook-only profile.
+    Requests run on worker threads, so a long timeout never stalls the game: while a slow model
+    thinks, the built-in playbook keeps its fighter moving, and its answer is used when it arrives."""
     if profile.kind == "none":
         return None
     with _lock:
@@ -321,7 +327,7 @@ def engine_for(profile: AIProfile, timeout_s: float = 8.0):
                                      timeout_s=timeout_s, preset="custom")
         else:
             eng = make_engine(profile.preset, preset=profile.preset, base_url=profile.base_url, model=profile.model,
-                              api_key=get_key(profile.preset), timeout_s=timeout_s, key_file="")
+                              api_key=get_key(profile.preset), timeout_s=timeout_s)
         _engines[profile.id] = eng
         return eng
 
@@ -332,6 +338,35 @@ def forget_engine(pid: str) -> None:
         _engines.pop(pid, None)
 
 
+def explain_error(err: str, profile: AIProfile | None = None) -> str:
+    """A provider error in words a player can act on (the raw text follows, shortened)."""
+    if not err:
+        return ""
+    low = err.lower()
+    who = CLOUD_NAMES.get(profile.preset, "the provider") if profile is not None else "the provider"
+    if "http 401" in low or ("http 403" in low and "key" in low):
+        why = (f"{who} refused the API key: it is wrong, revoked, or its account no longer exists"
+               + (" (OpenRouter says 'User not found')" if "user not found" in low else "")
+               + ". Make a new key on the provider's site and enter it again in AI models.")
+    elif "http 402" in low or "credit" in low or "insufficient" in low or "quota" in low:
+        why = f"The key works, but its {who} account has no credit or quota left."
+    elif "http 404" in low and ("not found for account" in low or "function" in low):
+        why = (f"The key works, but this model is not enabled for your {who} account (it can be listed "
+               "and still not be usable). Choose another model with List models.")
+    elif "http 404" in low:
+        why = "The model name or server address is wrong. Choose the model again with List models."
+    elif "http 429" in low:
+        why = f"{who} is rate-limiting this key. Wait a minute, or use a key with a higher limit."
+    elif "timeout" in low or "timed out" in low:
+        why = (f"The model did not answer within {REMOTE_TIMEOUT_S:.0f} s: the provider is overloaded or queuing "
+               "requests for this model. Try again later, or choose another model.")
+    elif "connecterror" in low or "name resolution" in low or "getaddrinfo" in low:
+        why = "Could not reach the server: check the internet connection or the server address."
+    else:
+        return err[:200]
+    return f"{why}  ({err[:90]})"
+
+
 def test_profile(profile: AIProfile, states: int = 3) -> dict:
     """Quick check on real game states for both jobs an AI can have: fighter pilot (tactic calls)
     and squad commander (bot orders). Valid answers and latency for each."""
@@ -340,8 +375,21 @@ def test_profile(profile: AIProfile, states: int = 3) -> dict:
         return {"ok": True, "note": "built-in playbook: no model to test"}
     from client.pilot import test_pilot
     from tools.llm_connect import calibrate
-    pilot = test_pilot(eng, states)
-    cmd = calibrate(eng, states)
+    # One situation first: a slow model is not asked twice more (that would take minutes)
+    pilot = test_pilot(eng, 1)
+    if pilot["valid"] and (pilot.get("p50_s") or 0) < SLOW_S and states > 1:
+        more = test_pilot(eng, states - 1, seed=4)
+        pilot = {**more, "states": states, "valid": pilot["valid"] + more["valid"],
+                 "p50_s": pilot["p50_s"] if more.get("p50_s") is None else round((pilot["p50_s"] + more["p50_s"]) / 2, 2),
+                 "first_error": more.get("first_error") or pilot.get("first_error", ""),
+                 "sample_say": pilot.get("sample_say") or more.get("sample_say", "")}
+    slow = (pilot.get("p50_s") or 0) >= SLOW_S
+    cmd = calibrate(eng, 1 if slow or not pilot["valid"] else states)
     cmd.pop("rows", None)
+    pilot["first_error"] = explain_error(pilot.get("first_error", ""), profile)
+    cmd["first_error"] = explain_error(cmd.get("first_error", ""), profile)
+    if slow:
+        pilot["note"] = (f"Usable, but slow: about {pilot['p50_s']:.0f} s per answer. The built-in playbook keeps "
+                         "the fighter moving between answers, so it plays more like the playbook than like the model.")
     return {"ok": pilot["valid"] > 0 or cmd["valid"] > 0, "pilot": pilot,
             "commander": {k: cmd.get(k) for k in ("states", "valid", "errors", "p50_s", "first_error", "first_invalid")}}

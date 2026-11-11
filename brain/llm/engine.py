@@ -32,6 +32,12 @@ def _add_cuda_dll_dirs() -> None:
                     pass
 
 
+def chatml_messages(messages: list[dict]) -> str:
+    """ChatML prompt for a list of chat turns, ending with the assistant's open turn."""
+    body = "".join(f"<|im_start|>{m['role']}\n{m['content']}<|im_end|>\n" for m in messages)
+    return body + "<|im_start|>assistant\n"
+
+
 class LlamaEngine:
     """Thread-safe wrapper over llama_cpp.Llama with JSON-schema grammars.
 
@@ -39,7 +45,7 @@ class LlamaEngine:
     schema the generic OUTPUT_SCHEMA grammar is used.
     """
 
-    def __init__(self, model_path: str | None = None, n_ctx: int = 2048, n_gpu_layers: int = -1,
+    def __init__(self, model_path: str | None = None, n_ctx: int = 4096, n_gpu_layers: int = -1,
                  n_threads: int = 6, temperature: float = 0.2, max_tokens: int = 256, seed: int = 1234,
                  flash_attn: bool = True):
         """flash_attn=True is required for Qwen2 on CUDA with llama-cpp-python 0.2.77: without it the
@@ -107,6 +113,46 @@ class LlamaEngine:
             self.last_usage = dict(out.get("usage") or {})
         return out["choices"][0]["message"]["content"] or ""
 
+    def stream(self, messages: list[dict], max_tokens: int = 32, grammar: str | None = None,
+               stop: list[str] | None = None, temperature: float | None = None):
+        """Yield the answer piece by piece as llama.cpp decodes it, so a caller can act on the first
+        token before the rest exists. messages: chat turns (system, then user/assistant pairs: few-shot
+        examples stay a fixed prefix, which llama.cpp keeps in its KV cache between calls). grammar: a
+        GBNF grammar string. The engine lock is held until the generator ends or is closed."""
+        g = self._gbnf(grammar) if grammar else None
+        temp = self.temperature if temperature is None else temperature
+        with self._lock:
+            if self.prompt_format == "chatml":
+                prompt = chatml_messages(messages)
+                n_out = 0
+                try:
+                    self.last_usage = {"prompt_tokens": len(self.llm.tokenize(prompt.encode("utf-8"), special=True))}
+                except Exception:  # noqa: BLE001 - token counts are only for the logs
+                    self.last_usage = {}
+                it = self.llm(prompt, max_tokens=max_tokens, temperature=temp, grammar=g,
+                              stop=list(stop or []) + ["<|im_end|>"], stream=True)
+                for ch in it:
+                    piece = ch["choices"][0].get("text") or ""
+                    if piece:
+                        n_out += 1
+                        self.last_usage["completion_tokens"] = n_out
+                        yield piece
+            else:
+                it = self.llm.create_chat_completion(messages=messages, grammar=g, temperature=temp,
+                                                     max_tokens=max_tokens, stop=stop, stream=True)
+                for ch in it:
+                    piece = (ch["choices"][0].get("delta") or {}).get("content") or ""
+                    if piece:
+                        yield piece
+
+    def _gbnf(self, text: str):
+        key = "gbnf:" + text
+        g = self._grammars.get(key)
+        if g is None:
+            g = self._LlamaGrammar.from_string(text, verbose=False)
+            self._grammars[key] = g
+        return g
+
     def info(self) -> dict:
         return {"provider": "local", "model": self.model_name, "gpu_offload": self.gpu,
                 "flash_attn": self.flash_attn, "prompt_format": self.prompt_format, "structured": "grammar",
@@ -142,6 +188,17 @@ class StubEngine:
 
     def chat(self, system: str, user: str, schema: dict | None = None) -> str:
         return self.generate(user, schema)
+
+    def stream(self, messages: list[dict], max_tokens: int = 32, grammar: str | None = None,
+               stop: list[str] | None = None, temperature: float | None = None):
+        """The scripted reply (reply(last user text) if callable), one character at a time."""
+        self.calls += 1
+        user = messages[-1]["content"] if messages else ""
+        text = self.reply(user) if callable(self.reply) else (self.reply if self.reply is not None else "S\n")
+        for ch in text:
+            if self.delay:
+                time.sleep(self.delay)
+            yield ch
 
     def info(self) -> dict:
         return {"provider": "stub", "model": "stub", "gpu_offload": False, "third_party": False, "temperature": 0.0}

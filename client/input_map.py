@@ -1,7 +1,7 @@
 """Keyboard and mouse -> sim.inputs.PlayerInput, with privacy-safe key categories.
 
 Bindings follow player.py: WASD / arrows move, Space jumps, Shift dashes, 1-7 pick a weapon,
-left mouse fires, mouse looks. Only key *categories* and times are recorded for telemetry
+left mouse fires, mouse looks. In the fighter arena (combat=True) C crouches and K parries. Only key *categories* and times are recorded for telemetry
 (sim.inputs.KEY_CATEGORIES), never key codes or text.
 """
 from __future__ import annotations
@@ -24,8 +24,12 @@ UI_KEYS = {pygame.K_ESCAPE, pygame.K_TAB, pygame.K_v, pygame.K_F1, pygame.K_F3}
 
 
 class InputMapper:
-    def __init__(self, sensitivity: float = MOUSE_SENSITIVITY):
+    def __init__(self, sensitivity: float = MOUSE_SENSITIVITY, combat: bool = False):
+        """combat: the fighter arena's extra moves, C (hold) crouches and K parries. Elsewhere those
+        keys stay ordinary (OTHER) keys, as the commander game has no crouch or parry."""
         self.sens = sensitivity
+        self.combat = combat
+        self.parry_pressed = False
         self.pending: list[tuple[float, str]] = []   # (sim time of the key press, category)
         self.weapon_slot: int | None = None
         self.mouse_dx = 0.0
@@ -46,6 +50,8 @@ class InputMapper:
                 return
             if ev.key in WEAPON_KEYS:
                 self.weapon_slot = WEAPON_KEYS.index(ev.key)
+            if self.combat and ev.key == pygame.K_k:
+                self.parry_pressed = True
             self.pending.append((sim_now, cat))
         elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
             self.pending.append((sim_now, "FIRE"))
@@ -62,6 +68,7 @@ class InputMapper:
     def clear(self) -> None:
         self.pending.clear()
         self.weapon_slot = None
+        self.parry_pressed = False
         self.mouse_dx = self.mouse_dy = 0.0
 
     def build(self, pressed, fire_held: bool, step_t: float) -> PlayerInput:
@@ -74,6 +81,8 @@ class InputMapper:
         inp = PlayerInput(forward=float(fwd), strafe=float(strafe), fire=bool(fire_held),
                           jump=bool(pressed[pygame.K_SPACE]),
                           dash=bool(pressed[pygame.K_LSHIFT] or pressed[pygame.K_RSHIFT]),
-                          weapon_slot=self.weapon_slot, key_events=keys)
+                          weapon_slot=self.weapon_slot, key_events=keys,
+                          crouch=bool(self.combat and pressed[pygame.K_c]), parry=self.parry_pressed)
         self.weapon_slot = None
+        self.parry_pressed = False
         return inp

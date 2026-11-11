@@ -50,6 +50,12 @@ PRESETS: dict[str, dict] = {
     "vllm": {"kind": "openai", "base_url": "http://127.0.0.1:8001/v1"},
 }
 LADDER = ["json_schema_strict", "json_schema", "json_object", "none"]
+REASONING_BUDGET = 2048        # extra output tokens for models that think before answering
+# Key mode (stream()) asks cloud models not to think: thinking only delays the first key. Providers
+# accept different values (OpenAI gpt-5.1+ and Groq qwen3: "none"; gpt-5: "minimal"; Groq gpt-oss:
+# "low"), and models without thinking refuse the parameter: on a refusal the next value is tried,
+# then the parameter is dropped for that engine.
+EFFORT_LADDER = ["none", "minimal", "low"]
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 
 
@@ -145,11 +151,17 @@ def normalize_orders(text: str) -> str:
 def _error_text(resp) -> str:
     try:
         body = resp.json()
-        msg = body.get("error", body)
-        if isinstance(msg, dict):
-            msg = msg.get("message") or json.dumps(msg)[:300]
     except ValueError:
-        msg = resp.text
+        return str(resp.text)[:300]
+    # Most servers send {"error": {...}}; Gemini's OpenAI-compatible endpoint sends a list of them
+    # ([{"error": {...}}]); some send a bare string.
+    if isinstance(body, list):
+        body = body[0] if body else {}
+    msg = body.get("error", body) if isinstance(body, dict) else body
+    if isinstance(msg, list):
+        msg = msg[0] if msg else ""
+    if isinstance(msg, dict):
+        msg = msg.get("message") or json.dumps(msg)[:300]
     return str(msg)[:300]
 
 
@@ -176,9 +188,14 @@ class OpenAICompatEngine:
         if self.mode not in LADDER:
             raise ValueError(f"structured must be auto or one of {LADDER}")
         self.send_temperature = True
+        self.stream_usage = True        # ask streamed answers for token counts (dropped if refused)
+        self.last_usage: dict = {}
         self.tokens_param = "max_tokens"
+        self.reasoning = False          # set once the model is seen thinking (reasoning_content in answers)
         self.gpu = False
         self.third_party = is_third_party(self.base_url)
+        # reasoning_effort for streamed (key mode) answers; None: not sent (local servers, or refused)
+        self.stream_effort: str | None = EFFORT_LADDER[0] if self.third_party else None
         headers = {"Content-Type": "application/json", **(extra_headers or {})}
         if api_key:
             headers["Authorization"] = f"Bearer {api_key}"
@@ -189,10 +206,15 @@ class OpenAICompatEngine:
         self.last_error = ""
         self.calls = 0
 
+    def _budget(self, tokens: int) -> int:
+        """Output tokens to ask for. A reasoning ("thinking") model spends tokens thinking before it
+        answers, and those count against the limit: without room it returns an empty answer."""
+        return tokens + (REASONING_BUDGET if self.reasoning else 0)
+
     def _body(self, system: str, user: str, schema: dict | None) -> dict:
         body = {"model": self.model, "messages": [{"role": "system", "content": system},
                                                   {"role": "user", "content": user}],
-                self.tokens_param: self.max_tokens}
+                self.tokens_param: self._budget(self.max_tokens)}
         if self.send_temperature:
             body["temperature"] = self.temperature
         if schema is not None and self.mode.startswith("json_schema"):
@@ -212,9 +234,16 @@ class OpenAICompatEngine:
             if resp.status_code == 200:
                 data = resp.json()
                 self.last_usage = dict(data.get("usage") or {})
-                content = data["choices"][0]["message"].get("content") or ""
+                choice = data["choices"][0]
+                msg = choice.get("message") or {}
+                content = msg.get("content") or ""
                 if isinstance(content, list):          # some servers return content parts
                     content = "".join(p.get("text", "") for p in content if isinstance(p, dict))
+                if msg.get("reasoning_content") or msg.get("reasoning"):
+                    self.reasoning = True
+                if not content.strip() and choice.get("finish_reason") == "length" and self.reasoning \
+                        and time.monotonic() < deadline:
+                    continue                           # its thinking used the budget: ask again with room
                 self.last_error = ""
                 return normalize_orders(content)
             err = _error_text(resp)
@@ -237,10 +266,110 @@ class OpenAICompatEngine:
             raise ProviderError(self.last_error)
         raise ProviderError(self.last_error or "too many retries")
 
+    def stream(self, messages: list[dict], max_tokens: int = 32, grammar: str | None = None,
+               stop: list[str] | None = None, temperature: float | None = None):
+        """Yield the answer piece by piece (server-sent events, "stream": true). grammar is ignored:
+        remote answers are parsed leniently by the caller."""
+        body = {"model": self.model, "messages": messages, self.tokens_param: self._budget(max_tokens), "stream": True}
+        if self.stream_usage:
+            body["stream_options"] = {"include_usage": True}   # token counts, incl. cached prompt tokens
+        if self.send_temperature:
+            body["temperature"] = self.temperature if temperature is None else temperature
+        if stop:
+            body["stop"] = list(stop)
+        retried = False
+        for _attempt in range(8):                       # parameter fallbacks, as in chat()
+            body[self.tokens_param] = self._budget(max_tokens)
+            if self.stream_effort is not None:
+                body["reasoning_effort"] = self.stream_effort
+            else:
+                body.pop("reasoning_effort", None)
+            with self._client.stream("POST", f"{self.base_url}/chat/completions", headers=self._headers,
+                                     json=body, timeout=self.timeout_s) as resp:
+                if resp.status_code != 200:
+                    resp.read()
+                    err = _error_text(resp)
+                    self.last_error = f"HTTP {resp.status_code}: {err}"
+                    low = err.lower()
+                    if resp.status_code in (400, 422):
+                        effort = body.get("reasoning_effort")
+                        if effort is not None and ("reasoning" in low or f"'{effort}'" in low or f'"{effort}"' in low):
+                            with self._lock:
+                                self.stream_effort = _next_effort(effort, low)
+                            continue
+                        if "temperature" in low and "temperature" in body:
+                            body.pop("temperature")
+                            self.send_temperature = False
+                            continue
+                        if "max_tokens" in low and "max_tokens" in body:
+                            body.pop("max_tokens")
+                            self.tokens_param = "max_completion_tokens"
+                            continue
+                        if "stop" in low and "stop" in body:
+                            body.pop("stop")
+                            continue
+                        if ("stream_options" in low or "include_usage" in low) and "stream_options" in body:
+                            body.pop("stream_options")
+                            self.stream_usage = False
+                            continue
+                        if "reasoning_effort" in body:
+                            with self._lock:
+                                self.stream_effort = None   # an unclear refusal: never let this setting break keys
+                            continue
+                    raise ProviderError(self.last_error)
+                self.calls += 1
+                self.last_error = ""
+                self.last_usage = {}
+                said, cut = False, False
+                for line in resp.iter_lines():
+                    if not line.startswith("data:"):
+                        continue
+                    data = line[5:].strip()
+                    if data == "[DONE]":
+                        break
+                    try:
+                        obj = json.loads(data)
+                    except ValueError:
+                        continue
+                    if isinstance(obj.get("usage"), dict):
+                        self.last_usage = dict(obj["usage"])      # token counts (with stream_options)
+                    choice = (obj.get("choices") or [{}])[0]
+                    delta = choice.get("delta") or {}
+                    if delta.get("reasoning_content") or delta.get("reasoning"):
+                        self.reasoning = True           # a thinking model: its thoughts are not keys
+                    piece = delta.get("content") or ""
+                    if piece:
+                        said = True
+                        yield piece
+                    if choice.get("finish_reason") == "length":
+                        cut = True
+                if said or not (cut and self.reasoning) or retried:
+                    return
+                retried = True                          # thinking used the whole budget: once more, with room
+        raise ProviderError(self.last_error or "too many retries")
+
     def info(self) -> dict:
         return {"provider": self.provider, "preset": self.preset, "model": self.model,
                 "host": urlparse(self.base_url).hostname, "structured": self.mode,
-                "third_party": self.third_party, "gpu_offload": False, "temperature": self.temperature}
+                "third_party": self.third_party, "gpu_offload": False, "temperature": self.temperature,
+                "stream_effort": self.stream_effort}
+
+
+def _next_effort(current: str | None, error_text: str) -> str | None:
+    """The reasoning_effort to try after `current` was refused: a lower value the error lists as
+    supported ("Supported values are: 'none', 'low', ..."), else the next one down the ladder;
+    None (stop sending it) when nothing is left."""
+    rest = EFFORT_LADDER[EFFORT_LADDER.index(current) + 1:] if current in EFFORT_LADDER else []
+    tail = error_text.split("supported", 1)[-1] if "supported" in error_text else error_text.split("one of", 1)[-1]
+    listed = [v for v in rest if re.search(rf"\b{v}\b", tail)]
+    if listed:
+        return listed[0]
+    if any(w in error_text for w in ("unrecognized", "unknown", "not support", "does not accept")) \
+            and "value" not in error_text:
+        return None                                    # the parameter itself is refused (a model without thinking)
+    if "supported values" in error_text or "must be one of" in error_text:
+        return None                                    # it lists its values and none of ours is there
+    return rest[0] if rest else None
 
 
 class AnthropicEngine:
@@ -292,6 +421,42 @@ class AnthropicEngine:
             if block.get("type") == "tool_use":
                 return normalize_orders(json.dumps(block.get("input", {})))
         return normalize_orders("".join(b.get("text", "") for b in data.get("content", []) if b.get("type") == "text"))
+
+    def stream(self, messages: list[dict], max_tokens: int = 32, grammar: str | None = None,
+               stop: list[str] | None = None, temperature: float | None = None):
+        """Yield the answer piece by piece (Messages API with "stream": true)."""
+        system = "\n\n".join(m["content"] for m in messages if m["role"] == "system")
+        body = {"model": self.model, "max_tokens": max_tokens, "stream": True,
+                "temperature": self.temperature if temperature is None else temperature,
+                "system": system, "messages": [m for m in messages if m["role"] != "system"]}
+        stops = [s for s in (stop or []) if s.strip()]      # the API refuses whitespace-only stop sequences
+        if stops:
+            body["stop_sequences"] = stops
+        with self._client.stream("POST", f"{self.base_url}/v1/messages", headers=self._headers, json=body,
+                                 timeout=self.timeout_s) as resp:
+            if resp.status_code != 200:
+                resp.read()
+                self.last_error = f"HTTP {resp.status_code}: {_error_text(resp)}"
+                raise ProviderError(self.last_error)
+            self.calls += 1
+            self.last_error = ""
+            for line in resp.iter_lines():
+                if not line.startswith("data:"):
+                    continue
+                try:
+                    obj = json.loads(line[5:].strip())
+                except ValueError:
+                    continue
+                kind = obj.get("type")
+                if kind == "content_block_delta":
+                    piece = (obj.get("delta") or {}).get("text") or ""
+                    if piece:
+                        yield piece
+                elif kind == "message_stop":
+                    return
+                elif kind == "error":
+                    self.last_error = str((obj.get("error") or {}).get("message", "stream error"))[:300]
+                    raise ProviderError(self.last_error)
 
     def info(self) -> dict:
         return {"provider": self.provider, "preset": "anthropic", "model": self.model,

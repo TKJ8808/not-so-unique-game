@@ -58,6 +58,8 @@ Desktop controls: WASD move, mouse aim, left button fire, Space jump, Shift dash
 - **Local servers:** Ollama, LM Studio, the llama.cpp server or vLLM, while they run.
 - **Cloud models:** add your API key in "AI models" (saved in Windows Credential Manager, not in a file). "List models" shows what the key can use.
 
+On the setup screen, "How AIs with a model play: Presses every key" lets the model play the fighter itself on its own keyboard (↑ ↓ ← → turns, Space jump, C crouch, K parry, S shoot), with each key pressed as soon as the model streams it (`client/key_pilot.py`, `docs/arena_modes.md` section 3a). Every fighter, you included, can crouch (C) and parry (K).
+
 "Test it" checks any AI on real game situations before a match. AI fighters have exactly your body and weapons. The model calls a tactic every 2.5 s and says a line, and scripted control carries the tactic out. Measured numbers and details: `docs/arena_modes.md`.
 
 ## LAN party (same Wi-Fi)
@@ -109,14 +111,19 @@ None of this has been tested with human players yet (`docs/future_work.md`).
 
 | Path | Contents |
 |---|---|
+| `godot/` | **The game (Elder Mind, Godot 4.7)**: scenes, scripts, shaders, assets, Godot test and preview tools (`godot/README.md`) |
+| `server/` | AI service (FastAPI): protocol v1 `/v1/*`, the game's local `/local/*` routes, consent, security, storage, live policy, admin |
+| `server/colyseus/` | Multiplayer relay (Node, Colyseus 0.18) for online and LAN fights |
 | `brain/` | Shared brain: features, archetypes, plans, reward, LinUCB, MatchBrain, LLM commander, protocol |
-| `server/` | Brain server: protocol v1, consent, security, storage, live policy, admin |
-| `client/` | Desktop client: main menu, commander mode, fighter arena, AI pilots, both renderers |
-| `sim/` | Headless simulator and scripted players |
+| `rag_system/` | Tactical playbook the server loads for the commander |
+| `sim/` | Headless simulator, scripted players, calibration and LinUCB pretraining (`sim/train.py`) |
+| `arena.py`, `player.py`, `bullet.py`, `settings.py`, `weapons/` | Game rules shared by the simulator, the AI pilots and the Pygame client (imported by the server) |
+| `client/` | The Pygame desktop client (superseded by Godot). `ai_profiles`, `key_pilot`, `model_catalog` and `pilot` are still used by the server |
+| `web/`, `renderer_3d.py` | Pygame browser build and OpenGL renderer (superseded) |
 | `tools/` | Experiment program, mock clients, benchmarks, backup, audits |
 | `tests/` | Automated tests |
-| `docs/` | Architecture, protocol, simulator, reports, research documents |
-| `main.py` and the other root modules | The original September game, still runnable, not connected to the brain |
+| `docs/` | Architecture, protocol, simulator, reports, research documents; `docs/history/` holds the diary, changelog and checkpoint |
+| `legacy/pygame_v1/` | The original September game and its docs (not used by anything above; still runs with `python legacy/pygame_v1/main.py`) |
 
 ## Documentation
 
@@ -134,8 +141,8 @@ None of this has been tested with human players yet (`docs/future_work.md`).
 | `docs/report/` | Generated reports: simulation results, LLM benchmark, load test, clustering, audits |
 | `docs/deployment.md` | Browser build and hosting |
 | `docs/future_work.md` | Open questions, simulation vs real players, the research documents |
-| `CHECKPOINT.md` | Current status and how to resume work |
-| `dev_diary.md` | Development history, including the 2026-10-23 correction entry |
+| `docs/history/CHECKPOINT.md` | Status and how to resume work (as of the pygame rebuild) |
+| `docs/history/dev_diary.md` | Development history, including the 2026-10-23 correction entry |
 
 ## Data and privacy
 

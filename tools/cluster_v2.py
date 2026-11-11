@@ -106,7 +106,7 @@ def main():
              + ("scripted simulated players (true archetype known)" if truth else "windows stored in data/brain.db")
              + f"; {len(X)} decision windows; z-scored with `brain/data/feature_stats_v2.json`; "
              f"k-means++ with 10 restarts, seed {a.seed}.", "",
-             "This replaces the k = 4 archetype percentages in `VECTOR_DB_ANALYSIS.md`, which no code in the "
+             "This replaces the k = 4 archetype percentages in `legacy/pygame_v1/docs/VECTOR_DB_ANALYSIS.md`, which no code in the "
              "repository could reproduce.", ""]
     for k in [int(x) for x in a.ks.split(",")]:
         lab, C, inertia = kmeans(X, k, seed=a.seed)

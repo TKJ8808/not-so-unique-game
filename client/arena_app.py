@@ -10,6 +10,7 @@ steps, rendering interpolated between steps, mouse look every frame, async for p
     python -m client.arena_app --ai gguf:qwen2.5-1.5b-instruct-q4_k_m.gguf
     python -m client.arena_app --mode watch --ai <id> --ai <id> --ai none
     python -m client.arena_app --mode teams --team-size 2 --ai <id> --ai <id> --ai none
+    python -m client.arena_app --control keys --ai gguf:qwen2.5-1.5b-instruct-q4_k_m.gguf   # the LLM presses keys
 
 AI ids: python -m tools.ai_duel --list. The menu (python -m client) builds the same rosters.
 """
@@ -33,6 +34,7 @@ from client import ui  # noqa: E402
 from client.arena_hud import ArenaHud, clock, tactic_summary, tactic_time  # noqa: E402
 from client.camera import Camera  # noqa: E402
 from client.input_map import InputMapper  # noqa: E402
+from client.key_pilot import KeyPilot  # noqa: E402
 from client.pilot import DecisionWorker, Pilot  # noqa: E402
 from settings import HEIGHT, WIDTH  # noqa: E402
 from sim.fighters import FighterMatch  # noqa: E402
@@ -56,6 +58,7 @@ class Slot:
     engine: object | None = None
     skill: float = 0.6
     remote: int | None = None
+    control: str = "tactics"           # AI with a model: "tactics" (calls plays) or "keys" (presses every key)
 
     @property
     def human(self) -> bool:
@@ -74,6 +77,7 @@ class ArenaConfig:
     round_s: float = 180.0
     respawn_s: float = 3.0
     think_s: float = 2.5               # seconds between an AI's tactic calls
+    control: str = "tactics"           # "keys": every AI with a model presses its own keys
     seed: int | None = None
     autoplay: bool = False             # the playbook plays the human slot (smoke tests, demos)
     countdown_s: float = 3.0
@@ -87,9 +91,11 @@ class ArenaConfig:
 
 
 def make_slots(mode: str, profiles: list, skill: float = 0.6, team_size: int = 2, split: bool = False,
-               load=None) -> list[Slot]:
+               load=None, control: str = "tactics") -> list[Slot]:
     """Roster for a mode. profiles: the AIs in order (teams: your teammates first, then the
-    opponents). load(profile) returns the engine (default: client.ai_profiles.engine_for)."""
+    opponents). load(profile) returns the engine (default: client.ai_profiles.engine_for).
+    control: "keys" lets every AI with a language model press its own keys (client/key_pilot.py);
+    the built-in playbook always calls tactics."""
     if load is None:
         from client.ai_profiles import engine_for as load
     names: Counter = Counter()
@@ -97,7 +103,8 @@ def make_slots(mode: str, profiles: list, skill: float = 0.6, team_size: int = 2
     def ai(p, team):
         base = p.short
         names[base] += 1
-        return Slot(base if names[base] == 1 else f"{base} #{names[base]}", team, p, load(p), skill)
+        return Slot(base if names[base] == 1 else f"{base} #{names[base]}", team, p, load(p), skill,
+                    control=control)
 
     if mode == "duel":
         return [Slot("You", 0), ai(profiles[0], 1)]
@@ -132,7 +139,7 @@ class ArenaApp:
         self.overlay = pygame.Surface((cfg.width, cfg.height), pygame.SRCALPHA)
         self.hud = ArenaHud(cfg.width, cfg.height)
         self.camera = Camera(cfg.width, cfg.height)
-        self.input = InputMapper()
+        self.input = InputMapper(combat=True)
         self.clock = pygame.time.Clock()
         self.camera_mode = cfg.camera
         self.view_mode = cfg.camera
@@ -199,6 +206,9 @@ class ArenaApp:
                 f.controller = None
                 continue
             eng = s.engine
+            if eng is not None and (s.control == "keys" or cfg.control == "keys"):
+                f.controller = KeyPilot(eng, name=f.name, seed=seed * 13 + i, zone=m.zone, zone_radius=m.zone_radius)
+                continue
             f.controller = Pilot(engine=eng, skill=s.skill, seed=seed * 13 + i, think_s=cfg.think_s, name=f.name,
                                  zone=m.zone, zone_radius=m.zone_radius,
                                  worker=DecisionWorker(eng) if eng is not None else None)
@@ -454,6 +464,15 @@ class ArenaApp:
             p = f.controller
             if p is None:
                 row.update({"tactics_text": "-", "answers_text": "you", "last_line": ""})
+            elif isinstance(p, KeyPilot):
+                s = p.stats()
+                row.update(s)
+                row["tactics_text"] = "keys: " + p.summary()
+                row["answers_text"] = ("no answers yet" if s["calls"] == 0 else
+                                       f"{s['valid']} of {s['calls']} had keys · first key "
+                                       f"{(s['first_key_p50_s'] or 0):.2f} s · model drove {s['llm_share']:.0%}")
+                row["model_failing"] = bool(s["valid"] == 0 and s["errors"] > 0)
+                row["last_line"] = ""
             elif not isinstance(p, Pilot):                # a LAN player on another PC
                 row.update({"tactics_text": "-", "last_line": "",
                             "answers_text": "LAN player" if p.player.connected else "LAN player (left)"})
@@ -531,6 +550,8 @@ class ArenaApp:
         pos = self.draw_pos[f.id]
         if f is self.human and f.alive:
             self.spec_yaw = f.body.yaw
+            if getattr(f.body, "crouching", False) and self.camera_mode == "FPS":
+                pos = (pos[0], pos[1] - 0.55, pos[2])          # crouched: the eye is lower
             return pos, f.body.yaw, f.body.pitch, self.camera_mode
         diff = ((f.body.yaw - self.spec_yaw + 540.0) % 360.0) - 180.0
         self.spec_yaw = (self.spec_yaw + diff * min(1.0, dt * 4.0)) % 360.0
@@ -550,7 +571,9 @@ class ArenaApp:
             b = f.body
             actors.append({"kind": "fighter", "pos": self.draw_pos[f.id], "yaw": b.yaw, "color": self.colors[f.id],
                            "flash": self.flash.get(f.id, 0.0), "shield": b.shield_timer,
-                           "muzzle": self.muzzle.get(f.id, 0.0), "walk": self.walk.get(f.id, 0.0)})
+                           "muzzle": self.muzzle.get(f.id, 0.0), "walk": self.walk.get(f.id, 0.0),
+                           "crouch": bool(getattr(b, "crouching", False)),
+                           "parry": float(getattr(b, "parry_timer", 0.0))})
         bullets = self._bullets()
         self.overlay.fill((0, 0, 0, 0))
         self.hud.draw(self.overlay, self)
@@ -650,6 +673,8 @@ def main(argv=None) -> None:
     ap.add_argument("--kills", type=int, default=d.kills)
     ap.add_argument("--round-s", type=float, default=d.round_s)
     ap.add_argument("--think-s", type=float, default=d.think_s)
+    ap.add_argument("--control", choices=["tactics", "keys"], default=d.control,
+                    help="keys: every AI with a language model presses its own keys (client/key_pilot.py)")
     ap.add_argument("--renderer", choices=["gl", "soft"], default=d.renderer)
     ap.add_argument("--camera", choices=["FPS", "TPS"], default=d.camera)
     ap.add_argument("--width", type=int, default=d.width)
@@ -675,7 +700,7 @@ def main(argv=None) -> None:
         raise SystemExit(f"unknown AI id(s): {missing}; see python -m tools.ai_duel --list")
     profiles = [found.get(i, NONE_PROFILE) if i != "none" else NONE_PROFILE for i in ids]
     print("loading:", ", ".join(p.label for p in profiles), flush=True)
-    slots = make_slots(a.mode, profiles, SKILLS[a.difficulty], a.team_size, a.split)
+    slots = make_slots(a.mode, profiles, SKILLS[a.difficulty], a.team_size, a.split, control=a.control)
     cfg = ArenaConfig(mode=a.mode, renderer=a.renderer, width=a.width, height=a.height, fullscreen=a.fullscreen,
                       camera=a.camera, kills=a.kills, round_s=a.round_s, think_s=a.think_s, seed=a.seed,
                       autoplay=a.autoplay, countdown_s=a.countdown_s, frames=a.frames, matches=a.matches, fps=a.fps,

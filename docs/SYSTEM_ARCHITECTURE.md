@@ -97,7 +97,7 @@ Operations: freeze and unfreeze updates, roll back to any kept snapshot (`/admin
 
 ## 7. The original game
 
-`main.py` with `bot.py`, `meta_controller.py`, `player_model.py`, `vector_db.py`, `rag_system/`, `llm_commander/` and `networking/` is the September game. It still runs but is not connected to the brain server. Its strategy selector is the "legacy" baseline in the experiments. Known gaps are listed in the `dev_diary.md` correction entry.
+The September game now lives in `legacy/pygame_v1/`: `main.py` with `bot.py`, `meta_controller.py`, `player_model.py`, `vector_db.py`, `llm_commander/` and `networking/` (it also uses the root `rag_system/`, `settings.py`, `arena.py`, `player.py`, `bullet.py` and `weapons/`). It still runs (`python legacy/pygame_v1/main.py`) but is not connected to the brain server. Its strategy selector is the "legacy" baseline in the experiments (ported into `brain/policy/baselines.py`). Known gaps are listed in the `docs/history/dev_diary.md` correction entry.
 
 ## 8. Limitations
 

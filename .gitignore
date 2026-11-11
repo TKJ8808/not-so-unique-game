@@ -50,6 +50,41 @@ dist/
 *-pygbag.???
 
 # ---------------------------------------------------------------
+# Local tools (the Godot editor binary) and Godot's import cache
+# ---------------------------------------------------------------
+/.tools/
+godot/.godot/
+godot/export/
+# Mixamo downloads stay local (licence: no redistribution of raw files); the README is kept
+godot/assets/characters/*/
+# Raw downloads (zips, loose FBX); the extracted assets in godot/assets are what the game uses
+godot/assets/_downloads/
+# The multiplayer server's npm packages (npm install in server/colyseus)
+server/colyseus/node_modules/
+
+# ---------------------------------------------------------------
+# Unused or oversized assets (checked 2026-10-29: no game script loads them)
+# Keep them locally if you like; they are not needed to build or play the game.
+# ---------------------------------------------------------------
+# Incinerator prop pack (77 MB, includes a 25 MB .rar): never used
+godot/assets/props/incinerator/
+# A second copy of the AKM textures (80 MB); gun.gd loads props/akm/source/akm/textures/
+godot/assets/props/akm/textures/
+# The old city street pack (115 MB, 37 MB street.fbx): the city is built by city_builder.gd now.
+# Only tools/preview_street.gd and tools/city_inspect.gd open it (at run time, so they still compile).
+godot/assets/props/city_street/
+# Raw archives anywhere under the assets (unpack them; the game uses the extracted files)
+godot/assets/**/*.zip
+godot/assets/**/*.rar
+godot/assets/**/*.7z
+
+# ---------------------------------------------------------------
+# The legacy pygame game's own output (legacy/pygame_v1; its code stays tracked)
+# vector_store.json, leaderboard.json and traceback.txt are already ignored above.
+# ---------------------------------------------------------------
+legacy/pygame_v1/logs/
+
+# ---------------------------------------------------------------
 # Editors / OS
 # ---------------------------------------------------------------
 .vs/

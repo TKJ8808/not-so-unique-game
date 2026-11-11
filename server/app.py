@@ -133,6 +133,10 @@ def create_app(settings=None, engine=None) -> FastAPI:
         hub.storage.close()
 
     app = FastAPI(title="Adaptive Arena Brain", version="2.0", lifespan=lifespan, docs_url=None, redoc_url=None)
+    from server.local_api import router as local_router
+    from server.local_fighters import fighter_ws
+    app.include_router(local_router)             # /local/*: the Godot game on this PC (loopback + key only)
+    app.add_api_websocket_route("/local/fighter", fighter_ws)
 
     # CORS for the browser build: only the public HTTP endpoints, only for allowed origins, no
     # credentials. WebSockets are not covered by CORS; /v1/ws checks the Origin itself.

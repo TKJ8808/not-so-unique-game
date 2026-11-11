@@ -10,6 +10,10 @@ import math
 import random
 import threading
 
+# This game moved to legacy/pygame_v1/; the modules it shares with the simulator (settings, arena,
+# player, bullet, weapons, renderer_3d) still live at the repo root.
+sys.path.insert(1, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
+
 from settings import *
 from particles import ParticleSystem
 from player import Player

@@ -233,7 +233,8 @@ def _apply(body, rec, arena) -> None:
     _seq, fw, st, yaw, pitch, flags, slot = rec
     body.yaw, body.pitch = yaw, pitch
     body.apply_input(PlayerInput(forward=fw, strafe=st, fire=bool(flags & 1), jump=bool(flags & 2),
-                                 dash=bool(flags & 4), weapon_slot=slot if slot >= 0 else None), DT, arena)
+                                 dash=bool(flags & 4), crouch=bool(flags & 8), parry=bool(flags & 16),
+                                 weapon_slot=slot if slot >= 0 else None), DT, arena)
     body.update(DT)
 
 
@@ -416,6 +417,8 @@ class LanClientApp(ArenaApp):
             b.health, b.alive, b.shield_timer, b.vx, b.vz = float(hp), bool(alive), float(shield), float(vx), float(vz)
             b.active_weapon_idx = int(wpn)
             b.pitch = float(pitch)
+            b.crouching = bool(row[17]) if len(row) > 17 else False      # older hosts send 17 fields
+            b.parry_timer = float(row[18]) if len(row) > 18 else 0.0
             pose[f.id] = (float(x), float(y), float(z), float(yaw), int(life))
         self.snap_buf.append((ht, pose))
         self.bullet_t = ht
@@ -532,7 +535,8 @@ class LanClientApp(ArenaApp):
                 else:
                     inp = self.input.build(pygame.key.get_pressed(), pygame.mouse.get_pressed()[0], self.match.t)
                 self.firing = bool(inp.fire)
-                flags = (1 if inp.fire else 0) | (2 if inp.jump else 0) | (4 if inp.dash else 0)
+                flags = ((1 if inp.fire else 0) | (2 if inp.jump else 0) | (4 if inp.dash else 0) |
+                         (8 if inp.crouch else 0) | (16 if inp.parry else 0))
                 rec = (self.client.seq, inp.forward, inp.strafe, round(me.yaw, 3), round(me.pitch, 3), flags,
                        inp.weapon_slot if inp.weapon_slot is not None else -1)
                 self.client.seq += 1

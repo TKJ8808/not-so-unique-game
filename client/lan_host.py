@@ -108,7 +108,8 @@ class RemoteController:
         _seq, fw, st, yaw, pitch, flags, slot = rec
         return PlayerInput(forward=fw, strafe=st, yaw_delta=((yaw - b.yaw + 540.0) % 360.0) - 180.0,
                            pitch_delta=pitch - b.pitch, fire=bool(flags & 1), jump=bool(flags & 2),
-                           dash=bool(flags & 4), weapon_slot=slot if 0 <= slot < len(b.weapons) else None)
+                           dash=bool(flags & 4), crouch=bool(flags & 8), parry=bool(flags & 16),
+                           weapon_slot=slot if 0 <= slot < len(b.weapons) else None)
 
     def on_respawn(self):
         if self.fallback is not None:
@@ -472,7 +473,8 @@ class LanHost:
             left = max(0.0, (f.respawn_at or m.t) - m.t) if not f.alive else 0.0
             fighters.append([f.id, r(b.x, 3), r(b.y, 3), r(b.z, 3), r(b.yaw, 1), r(b.pitch, 1), r(b.health, 1),
                              int(f.alive), f.kills, f.deaths, r(b.shield_timer, 1), self._life[f.id], int(shot),
-                             b.active_weapon_idx, r(left, 1), r(b.vx, 2), r(b.vz, 2)])
+                             b.active_weapon_idx, r(left, 1), r(b.vx, 2), r(b.vz, 2),
+                             int(getattr(b, "crouching", False)), r(getattr(b, "parry_timer", 0.0), 2)])
         snap = {"t": "snap", "mid": self.mid, "st": app.state, "cd": r(max(0.0, app.count_left), 2),
                 "time": r(m.t, 3), "k": self._step_n, "f": fighters,
                 "b": [[r(bl.x, 2), r(bl.y, 2), r(bl.z, 2), r(bl.vx, 1), r(bl.vy, 1), r(bl.vz, 1), bl.owner]

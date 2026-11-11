@@ -22,7 +22,7 @@ Planned method: the browser build or the desktop client in `web` role (consent s
 1. **The policy does not concentrate.** Within a 30-match career the learned plan choices stay close to uniform (entropy 0.98–1.00). Try lower exploration (alpha, tau), a warm start trained with the client's movement mode, and server-wide pooling over many players.
 2. **Movement dominates difficulty.** BFS bots already keep the HP race near the band, so plan choice matters little there. A difficulty knob (bot aim, reaction time, count) as an extra action may matter more than plan choice.
 3. **A* at 10 s windows** was not confirmed; repeat before changing the server's default window.
-4. **Per-bot learning** (`bot_ai/`) and formations (`docs/ai_system/10_formation_system.md`) are not used.
+4. **Per-bot learning** (`legacy/pygame_v1/bot_ai/`) and formations (`legacy/pygame_v1/docs/ai_system/10_formation_system.md`) are not used.
 
 ## 3. Larger research plans (Task 0 documents)
 

@@ -155,7 +155,7 @@ class MatchBrain:
             php = lat["hp"] / 100.0
         else:
             bots_alive, bot_hp, php = 1.0, 0.8, 1.0
-        ctx = [bots_alive, bot_hp, php, min(1.0, t / self.round_duration), self.level / 3.0, s.adv_ema]
+        ctx = [bots_alive, bot_hp, php, min(1.0, t / self.round_duration), min(1.0, self.level / 3.0), s.adv_ema]
         if self.cfg.context == "battlefield":
             beh = [0.0] * len(FEATURE_NAMES)
         elif self.cfg.context == "behavior":

@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://cgdikniipntu"
+path="res://.godot/imported/Untitled.obj-52318506bdccd017a47d2bd477cbd2c8.mesh"
+
+[deps]
+
+files=["res://.godot/imported/Untitled.obj-52318506bdccd017a47d2bd477cbd2c8.mesh"]
+
+source_file="res://assets/props/syringe/source/rust_syringe/Untitled.obj"
+dest_files=["res://.godot/imported/Untitled.obj-52318506bdccd017a47d2bd477cbd2c8.mesh", "res://.godot/imported/Untitled.obj-52318506bdccd017a47d2bd477cbd2c8.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

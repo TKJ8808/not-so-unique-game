@@ -9,7 +9,7 @@ import math
 
 import pygame
 
-from client.models import FIGHTER_MUZZLE, bot_parts, fighter_parts
+from client.models import CROUCH_SQUASH, FIGHTER_MUZZLE, bot_parts, fighter_parts
 from settings import NEON_CYAN, NEON_ORANGE, NEON_RED, NEON_YELLOW
 
 
@@ -61,11 +61,14 @@ class GLScene:
             else:
                 yr = math.radians(act["yaw"])
                 fx, fz = math.sin(yr), -math.cos(yr)
+                crouch = act.get("crouch", False)
                 self._model(act["pos"], gl_yaw(fx, fz),
-                            fighter_parts(act["color"], act.get("flash", 0.0), act.get("walk", 0.0)))
+                            fighter_parts(act["color"], act.get("flash", 0.0), act.get("walk", 0.0),
+                                          crouch, act.get("parry", 0.0)))
                 x, y, z = act["pos"]
                 if act.get("muzzle", 0.0) > 0:
                     mx, my, mz = FIGHTER_MUZZLE
+                    my *= CROUCH_SQUASH if crouch else 1.0
                     tip = (x + fx * mz - fz * mx, y + my, z + fz * mz + fx * mx)
                     r.draw_particle(tip, NEON_YELLOW, 0.26)
                 if act.get("shield", 0.0) > 0:

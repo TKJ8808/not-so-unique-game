@@ -14,7 +14,7 @@ import os
 import numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-STORE = os.path.join(ROOT, "vector_store.json")
+STORE = os.path.join(ROOT, "legacy", "pygame_v1", "vector_store.json")   # written by the old pygame game
 REPORT = os.path.join(ROOT, "docs", "report", "vector_store_audit.md")
 NAMES = ["movement_speed_mean", "movement_speed_std", "acceleration_mean", "direction_change_rate", "aim_accuracy",
          "aim_error_std", "shots_per_second", "hit_ratio", "reaction_time_mean", "reaction_time_std",

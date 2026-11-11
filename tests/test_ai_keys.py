@@ -83,3 +83,31 @@ def test_browser_key_prompt_keeps_the_key_in_memory_only(monkeypatch):
     app.player_llm = None
     app._ask_player_llm()
     assert app.player_llm is None and "unknown provider" in app.note
+
+
+def test_every_cloud_preset_builds_an_engine_with_the_saved_key(monkeypatch):
+    """Regression: engine_for passed a removed make_engine argument (key_file), so every
+    non-custom cloud profile failed with TypeError before any request was made."""
+    fake = FakeKeyring()
+    monkeypatch.setitem(sys.modules, "keyring", fake)
+    monkeypatch.setattr(aip, "_migrated", True)
+    for preset in [p for p in aip.CLOUD_PRESETS if p != "custom"]:
+        aip.set_key(preset, f"key-{preset}")
+        prof = aip.AIProfile(f"cloud:{preset}:m", preset, "cloud", preset=preset, model="m")
+        aip.forget_engine(prof.id)
+        eng = aip.engine_for(prof)
+        headers = eng._headers
+        assert headers.get("Authorization") == f"Bearer key-{preset}" or headers.get("x-api-key") == f"key-{preset}"
+    custom = aip.AIProfile("cloud:custom:https://x.example/v1:m", "x", "cloud", preset="custom", model="m",
+                           base_url="https://x.example/v1")
+    aip.set_key(aip.key_name("custom", custom.base_url), "key-custom")
+    aip.forget_engine(custom.id)
+    assert aip.engine_for(custom)._headers["Authorization"] == "Bearer key-custom"
+
+
+def test_provider_errors_are_explained():
+    p = aip.AIProfile("cloud:openrouter:m", "x", "cloud", preset="openrouter", model="m")
+    assert "refused the API key" in aip.explain_error("ProviderError: HTTP 401: User not found.", p)
+    assert "not enabled for your" in aip.explain_error(
+        "ProviderError: HTTP 404: Function 'abc': Not found for account 'x'", p)
+    assert "did not answer within 60 s" in aip.explain_error("ReadTimeout: The read operation timed out", p)

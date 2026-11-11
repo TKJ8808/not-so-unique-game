@@ -47,6 +47,7 @@ KILLS = [3, 5, 10]
 TIMES = [(120.0, "2 min"), (180.0, "3 min"), (300.0, "5 min")]
 RENDERERS = [("gl", "OpenGL"), ("soft", "Software")]
 CAMERAS = [("FPS", "First person"), ("TPS", "Third person")]
+CONTROLS = [("tactics", "Calls tactics"), ("keys", "Presses every key")]
 KIND = {"none": ("BUILT-IN", MUTED, "Built-in playbook: no language model, instant, works offline."),
         "gguf": ("ON THIS PC", GOOD, "Model file: runs inside the game with llama.cpp (on the GPU when there is one)."),
         "server": ("LOCAL SERVER", ACCENT, "A model served by a program running on this PC."),
@@ -81,7 +82,7 @@ class Launcher(LanScreens):
         self.n_ai = {"ffa": 3, "watch": 2}
         self.choices: dict = {}          # "mode:slot" -> profile id
         self.opts = {"difficulty": 1, "kills": 1, "time": 1, "renderer": 0, "camera": 0, "team_size": 0,
-                     "split": 0, "level": 0}
+                     "split": 0, "level": 0, "control": 0}
         self.pick_slot: int | None = None
         self.pick_index = 0
         self.scroll = 0
@@ -273,6 +274,8 @@ class Launcher(LanScreens):
         else:
             rows.append(("AI aim and reflexes", "difficulty", [d[0] for d in DIFFICULTY]))
             rows.append(("First to", "kills", [f"{k} kills" for k in KILLS]))
+        if self.mode != "commander":
+            rows.append(("How AIs with a model play", "control", [c[1] for c in CONTROLS]))
         rows.append(("Time limit", "time", [t[1] for t in TIMES]))
         if self.mode == "teams":
             rows.append(("Team size", "team_size", ["2 vs 2", "3 vs 3"]))
@@ -281,10 +284,11 @@ class Launcher(LanScreens):
         if self.mode != "watch":
             rows.append(("Camera", "camera", [c[1] for c in CAMERAS]))
         rows.append(("Graphics", "renderer", [r[1] for r in RENDERERS]))
+        step = max(56, min(72, (lh - 60) // max(1, len(rows))))      # fit every rule in the panel
         for label, key, options in rows:
             ui.text(s, label, (rx + 20, y), 14, MUTED, bold=True)
-            self._seg(key, (rx + 20, y + 22, rw - 40, 38), options)
-            y += 72
+            self._seg(key, (rx + 20, y + 22, rw - 40, min(38, step - 26)), options)
+            y += step
         self._button("back", (40, self.h - 88, 170, 50), "Back")
         start = self._button("start", (self.w - 270, self.h - 88, 230, 50), "Start match",
                              enabled=not problems and not self.discovering)
@@ -409,8 +413,12 @@ class Launcher(LanScreens):
                 y += 21
             err = r.get("first_error") or (r.get("first_invalid") if ok < r.get("states", 0) else "")
             if err:
-                for ln in ui.wrap(err, ui.font(13), w)[:2]:
+                for ln in ui.wrap(err, ui.font(13), w)[:4]:
                     ui.text(s, ln, (x, y), 13, MUTED)
+                    y += 18
+            if r.get("note"):
+                for ln in ui.wrap(r["note"], ui.font(13), w)[:3]:
+                    ui.text(s, ln, (x, y), 13, WARN)
                     y += 18
         say = (res.get("pilot") or {}).get("sample_say")
         if say:
@@ -785,7 +793,8 @@ class Launcher(LanScreens):
                 else:
                     from client.arena_app import make_slots
                     slots = make_slots(mode, profiles, DIFFICULTY[self.opts["difficulty"]][1],
-                                       2 + self.opts["team_size"], bool(self.opts["split"]))
+                                       2 + self.opts["team_size"], bool(self.opts["split"]),
+                                       control=CONTROLS[self.opts["control"]][0])
                     ld["result"] = {"mode": mode, "slots": slots}
             except Exception as exc:  # noqa: BLE001 - e.g. no key, model too big for memory
                 ld["error"] = f"Could not load: {type(exc).__name__}: {exc}"[:400]

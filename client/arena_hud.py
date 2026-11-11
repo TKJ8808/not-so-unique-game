@@ -15,7 +15,7 @@ from client.pilot import TACTIC_LABELS
 from client.ui import ACCENT, BAD, GOOD, MUTED, PINK, TEXT, WARN
 
 CONTROLS = [("WASD", "move"), ("Mouse", "aim"), ("Left click", "fire"), ("Space", "jump"), ("Shift", "dash"),
-            ("1-7", "weapons"), ("V", "camera"), ("Esc", "pause")]
+            ("C", "crouch"), ("K", "parry"), ("1-7", "weapons"), ("V", "camera"), ("Esc", "pause")]
 TACTIC_SHORT = {"RUSH": "rush", "FLANK": "flank", "HOLD_COVER": "hold cover", "SNIPE": "snipe",
                 "ADVANCE": "advance", "RETREAT": "fall back", "GRAB_PICKUP": "pickups"}
 BUBBLE_S = 4.5
@@ -104,6 +104,9 @@ class ArenaHud:
         for f in cards:
             p = f.controller
             color = app.colors[f.id]
+            if hasattr(p, "exec"):                       # a key pilot: show its keyboard
+                y = self._key_card(surf, f, p, color, y, w, compact)
+                continue
             hgt = 70 if compact else 88
             ui.panel(surf, (12, y, w, hgt))
             pygame.draw.rect(surf, color, (12, y + 8, 4, hgt - 16), border_radius=2)
@@ -122,6 +125,37 @@ class ArenaHud:
                 info, icol = self._model_line(f, p)
                 ui.text(surf, ui.ellipsize(info, ui.font(12), w - 28), (26, y + 68), 12, icol)
             y += hgt + 6
+
+    def _key_card(self, surf, f, p, color, y: int, w: int, compact: bool) -> int:
+        """A key pilot's card: the AI's keyboard with the keys it holds right now lit up, the keys
+        it pressed lately, and how fast its first key arrives."""
+        from client.key_pilot import KEYBOARD, KEYS
+        hgt = 84 if compact else 112
+        ui.panel(surf, (12, y, w, hgt))
+        pygame.draw.rect(surf, color, (12, y + 8, 4, hgt - 16), border_radius=2)
+        fnt = ui.font(15, bold=True)
+        ui.text(surf, ui.ellipsize(f.name, fnt, 180), (26, y + 8), 15, TEXT, bold=True)
+        badge, bcol = ("PRESSING…", ACCENT) if p.worker.busy else ("KEYS", GOOD)
+        ui.text(surf, badge, (w, y + 10), 12, bcol, bold=True, anchor="topright")
+        held = p.exec.pressed if f.alive else set()
+        kx, ky = 26, y + 32
+        short = {"SPACE": "␣", "SHIFT": "⇧"}
+        for k in KEYBOARD:
+            label = short.get(KEYS[k][0], KEYS[k][0])
+            kw = 19
+            on = k in held
+            pygame.draw.rect(surf, (*color, 230) if on else (40, 44, 70, 200), (kx, ky, kw, 22), border_radius=4)
+            pygame.draw.rect(surf, (*TEXT, 120), (kx, ky, kw, 22), 1, border_radius=4)
+            ui.text(surf, label, (kx + kw // 2, ky + 3), 12, (10, 10, 20) if on else TEXT, bold=True, anchor="midtop")
+            kx += kw + 2
+        if not f.alive:
+            ui.text(surf, "down, respawning...", (26, y + 60), 13, MUTED, bold=True)
+        else:
+            ui.text(surf, ui.ellipsize(p.reason, ui.font(13), w - 28), (26, y + 60), 13, WARN)
+        if not compact:
+            info, failing = p.model_line()
+            ui.text(surf, ui.ellipsize(info, ui.font(12), w - 28), (26, y + 84), 12, BAD if failing else MUTED)
+        return y + hgt + 6
 
     @staticmethod
     def _source_badge(p):
@@ -142,6 +176,8 @@ class ArenaHud:
         if w.calls == 0:
             return "waiting for the first answer...", MUTED
         if w.errors and w.valid == 0:
+            if w.last_error.startswith("slow"):
+                return w.last_error, WARN
             return f"model failing: {w.last_error}", BAD
         lat = sorted(w.latencies[-20:])
         p50 = lat[len(lat) // 2] if lat else 0.0
