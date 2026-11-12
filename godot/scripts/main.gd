@@ -8,8 +8,10 @@ extends Node3D
 ##   --offline                                no server
 ##   --api-key-file PATH                      the server's client key (default ../data/client_api_key)
 ##   --llm-preset P --llm-model M --llm-key K your own cloud model for the bots' commander (hello.llm)
-##   --level N --seed N --round-s S
-##   --autoplay                               a scripted player (tests)
+##   --level N --seed N --round-s S           start level (1-10), world seed, round length
+##   --map city|wilds                         the map (default: the menu's choice, else city)
+##   --autoplay                               a scripted player (tests; progress is not saved)
+##   --no-save                                do not save the campaign's progress
 ##   --seconds S                              quit after S seconds and print a JSON summary
 ##   --screenshot PATH --screenshot-at S      save one frame (not in --headless)
 

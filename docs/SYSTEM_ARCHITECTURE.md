@@ -4,7 +4,27 @@
 
 Adaptive Arena is a shooter whose enemy bots are commanded by an adaptive AI. A contextual bandit (LinUCB) reads how the player behaves and picks one of eight counter plans every decision window; a small local LLM (Qwen2.5-1.5B) writes per-bot orders inside that plan. The goal is close fights: the reward targets an HP-race advantage between 0.40 and 0.50.
 
-## 1. Components
+## 0. The game today (added 2026-10-29)
+
+The game is now **Elder Mind**, a Godot 4.7 client (`godot/`, see `godot/README.md`). It talks to
+the same Python service; the Pygame clients below are superseded but still work.
+
+```
+ Elder Mind (Godot 4.7, godot/)
+   Commander mode ── WS /v1/ws (protocol v1, role desktop) ──► brain server (/v1, sections 1-6)
+   AI fighters    ── WS /local/fighter ──► server/local_fighters.py ──► the fighter's model
+                                            (local GGUF via llama.cpp, a local server, or a cloud
+                                             API with the player's key from the OS keyring)
+   Menu           ── HTTP /local/* ──► server/local_api.py (AI list, keys, model catalog, "Test it")
+   Multiplayer    ── WS :2567 ──► server/colyseus/index.js (Node, Colyseus 0.18: lobby + relay;
+                                   the host's PC runs the match)
+```
+
+`/local/*` answers only loopback requests with the local key (`data/admin.key`), so it always runs
+on the player's own PC. Hosting: `docs/deployment.md` section 0. Recorded player data:
+`docs/data_collection.md`.
+
+## 1. Components (brain server)
 
 ```
  Pygame desktop client (client/)                 Browser build (web/, pygbag)
@@ -40,7 +60,9 @@ Adaptive Arena is a shooter whose enemy bots are commanded by an adaptive AI. A 
 | `brain/rules.py` | Safe AST evaluator for playbook conditions |
 | `server/` | App, sessions, security, storage, policy store, configuration, admin dashboard |
 | `sim/` | Headless simulator on the game's own arena, player physics and weapons; scripted archetype players |
-| `client/` | Desktop client: real input, the game's OpenGL renderer, HUD with the commander panel |
+| `client/` | Pygame desktop client (superseded): real input, the OpenGL renderer, HUD with the commander panel. `ai_profiles`, `key_pilot`, `model_catalog` and `pilot` are also used by the server's `/local` routes |
+| `godot/` | Elder Mind, the Godot game (section 0) |
+| `server/colyseus/` | Multiplayer relay |
 | `tools/experiments/` | Experiment program, runner, results DB, statistics, report |
 
 ## 2. One decision window

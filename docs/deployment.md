@@ -1,6 +1,44 @@
 # Deployment: Browser Build and Hosting
 
-**Status (2026-10-23, 22:55):**
+> **The game is now the Godot client (`godot/`, Elder Mind).** Section 0 describes hosting it.
+> Sections 1–5 describe the older Pygame browser build (pygbag). That build is superseded as a game
+> but is still the only client with the consent flow (role `web`).
+
+## 0. Hosting Elder Mind (Godot) — status 2026-10-29, nothing deployed
+
+The game runs as three parts:
+
+| Part | Where | Needs |
+|---|---|---|
+| Godot game | A Windows download (itch.io, GitHub Releases) | No server. Export presets must be created first (`godot/export_presets.cfg` does not exist yet) |
+| AI service, public part (`/v1/*`: Commander brain, data, shared learning) | One small Linux VM or container with a persistent disk for `data/` | 2 vCPU, 2–4 GB RAM, 20 GB SSD, Python 3.11, `requirements.txt`; **exactly one** uvicorn process; HTTPS/WSS through Caddy, nginx or a Cloudflare Tunnel |
+| Colyseus relay (online fights) | The same VM | Node 22+ (`server/colyseus/package.json`), 1 vCPU / 1 GB is plenty, port 2567 behind the same TLS proxy |
+
+- **No GPU** is needed while players bring their own API keys (the server only waits on network
+  calls). Only the server's own local model needs one: the 1.5B GGUF uses about 2 GB of VRAM;
+  the load test measured p95 4.1 s with one GPU as the bottleneck (`docs/report/server_load_test.md`).
+- **One process only:** sessions and the learning policy live in memory and the data is SQLite, so
+  replicas or several workers would split sessions. A plain VM (or one Fly.io machine with a
+  volume) fits.
+- **The `/local/*` routes cannot be hosted:** they serve the fighter AIs, model downloads and the
+  keys in the system credential store, and only answer loopback with the local key. They must run
+  on each player's PC.
+
+**To fix before a public release:**
+1. The game starts the AI service from `.venv\Scripts\python.exe` in the repo
+   (`godot/scripts/session.gd`). A downloaded game needs the service shipped with it (for example a
+   PyInstaller build).
+2. The game logs in with the shared `data/client_api_key`, which must never ship publicly. Godot
+   needs the consent-token login (role `web`).
+3. Hosting a multiplayer fight always starts Colyseus on the host's own PC (`godot/scripts/lan.gd`
+   `host()`); using a remote server needs a code change.
+4. The Colyseus relay has no login, rate limits or message checks.
+5. `server/security.py::client_ip` trusts only Cloudflare's `cf-connecting-ip`; behind another proxy
+   every player shares one IP for the consent rate limit.
+6. A browser (web) export is not practical now: the Forward+ renderer is not available on the web,
+   the Colyseus GDExtension has only Windows binaries, and the game starts other processes.
+
+**Status (Pygame browser build, 2026-10-23, 22:55):**
 - **Tested end to end in headless Chrome** (`tools/web_smoke.py`), against a separate test server: consent, connection, a full match, pause.
 - **Results:** the page starts in about 8 s. It plays at about 55–60 FPS at 1024x576 with the software renderer (15–17 ms per frame). The server stored the `web` matches and their decision windows.
 - **Not published:** no tunnel has been opened. Both need the project owner's approval, and real-player data collection also needs ethics approval.

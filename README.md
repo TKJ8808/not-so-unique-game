@@ -6,8 +6,11 @@ The desktop game also lets you **play against any AI**: a model file on this PC,
 
 One game and one brain:
 
-- **Pygame game** (this folder): the desktop client `python -m client` (main menu), and a browser build for data collection (`web/`, see `docs/deployment.md`).
-- **Brain server** (`server/`): one server, many clients, one shared learning policy.
+- **Elder Mind** (`godot/`, Godot 4.7): the game. Five modes (Duel, Commander with a 10-level campaign, Free-for-all, Teams, AI vs AI), two maps (City streets, Open hills), online and LAN fights over Colyseus. See `godot/README.md`.
+- **AI service / brain server** (`server/`): the Commander's brain (one server, many clients, one shared learning policy) and, on each player's PC, the `/local` routes that run the AI fighters' models.
+- **Pygame game** (`client/`, `web/`): the earlier desktop client and browser build, superseded by Godot. The sections below that use `python -m client` describe it.
+
+Run the Godot game: `powershell -ExecutionPolicy Bypass -File godot\play.ps1` (starts the brain server if needed; `-Offline` for none). The Godot editor goes in `.tools\godot\` (not in git).
 
 **Model API keys are always the player's own.** The desktop menu keeps them in the system credential store; on the brain server each player sends their key with their connection, and it is used for that session only. Nothing reads keys from environment variables or server files (`docs/llm_providers.md`).
 
@@ -139,12 +142,20 @@ None of this has been tested with human players yet (`docs/future_work.md`).
 | `docs/simulator.md` | Simulator, metrics and the measured results |
 | `docs/experiment_program.md` | The experiment design |
 | `docs/report/` | Generated reports: simulation results, LLM benchmark, load test, clustering, audits |
-| `docs/deployment.md` | Browser build and hosting |
+| `docs/deployment.md` | Hosting Elder Mind (section 0: servers needed, what to fix first); the Pygame browser build |
+| `docs/data_collection.md` | What player data is recorded, the gaps, and what a neural model would need |
+| `docs/report/key_mode_latency.md` | Key mode latency ideas tested: aim lead, glide, thinking off, key pooling, packed keys; A/B results |
+| `docs/CHANGELOG.md` | What changed recently (Godot game, campaign, maps, key mode, repo layout) |
+| `godot/README.md` | The Godot game: modes, campaign, maps, multiplayer, key mode, command line, tools |
 | `docs/future_work.md` | Open questions, simulation vs real players, the research documents |
 | `docs/history/CHECKPOINT.md` | Status and how to resume work (as of the pygame rebuild) |
 | `docs/history/dev_diary.md` | Development history, including the 2026-10-23 correction entry |
 
 ## Data and privacy
 
-`data/` holds secrets, databases, policies and logs and is not in version control. Real-player data collection needs ethics approval and has not started. The consent text is in `client/consent.py`; players can delete their stored data (`POST /v1/data/delete`).
+`data/` holds secrets, databases, policies and logs and is not in version control. Real-player data collection needs ethics approval and has not started. The consent text is in `client/consent.py`; players can delete their stored data (`POST /v1/data/delete`). What is recorded and what is missing: `docs/data_collection.md`.
+
+## Not in git
+
+Besides `data/`, `.venv/` and the Godot editor in `.tools/`, these large or unused files stay local (`.gitignore`): the Mixamo characters (`godot/assets/characters/*/`, licence), raw downloads (`godot/assets/_downloads/`, archives), the unused incinerator and old city street packs, a duplicate copy of the AKM textures, `server/colyseus/node_modules/` (run `npm install`), and the legacy game's logs.
 "# Capstone" 
