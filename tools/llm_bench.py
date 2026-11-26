@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-71167b008503c9fcd067
 """Benchmark the LLM commander on fixture game states taken from the simulator.
 
     python -m tools.llm_bench --states 20                      # quick validity check

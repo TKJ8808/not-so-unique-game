@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-0974b76214550ca45b26
 extends SceneTree
 ## Renders the soldier holding the rifle (as fighter.gd sets it up) from the side and from the
 ## front, idle and running, and saves a screenshot: checks where the gun sits on the body.

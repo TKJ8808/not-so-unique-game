@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-a6f2c2f96e18f8aa9fdb
 """Commander callouts when no language model writes them (playbook orders, browser bots).
 
 Each plan has its own lines, and there are lines about the player's style once the commander

@@ -1,0 +1,31 @@
+erDiagram
+  players ||--o{ sessions : has
+  players ||--o{ matches : plays
+  matches ||--o{ windows : contains
+  matches ||--o{ event_batches : logs
+  players { TEXT anon_id PK
+            TEXT consent_version
+            REAL created_at }
+  sessions { TEXT token_hash PK
+             TEXT anon_id FK
+             REAL created_at
+             TEXT ip_hash }
+  matches { TEXT id PK
+            TEXT anon_id FK
+            TEXT role
+            REAL started
+            REAL ended
+            TEXT outcome
+            INTEGER level }
+  windows { TEXT match_id PK
+            INTEGER window PK
+            TEXT plan
+            REAL propensity
+            REAL advantage
+            REAL reward
+            TEXT order_source
+            TEXT features_json }
+  event_batches { TEXT match_id FK
+                  INTEGER window
+                  INTEGER n_events
+                  BLOB blob }

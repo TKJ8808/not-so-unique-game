@@ -1,0 +1,47 @@
+% Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+% Original work of Tarun Kumar Jain. Signature: EM3-60f62912e626b0b1c7b5
+% Generated from tools/report/content_*.py by tools/report/thesis_export.py.
+
+\chapter{Conclusion and Future Work}\label{toc:80}\label{ch:conclusion}
+
+\section{Conclusion}\label{toc:81}
+
+\phantomsection\label{sec:8.1}
+This project built Elder Mind, a playable 3D arena shooter whose opponents adapt and whose fighters can be
+played by large language models. The project also measured these AIs openly.
+
+\begin{itemize}
+  \item \textbf{Commander.} A transparent contextual bandit, choosing among eight counter plans and acting
+    through a grammar-constrained LLM, kept simulated fights closer than a designer's fixed table (+0.088
+    match flow, $p<0.001$). The designer's table matched the measured best plan for none of the six
+    archetypes.
+  \item \textbf{Fighters.} The local fighter path reached the latency goal: about 0.10~s to the first key, and
+    0.14~s at the 95th percentile with four fighters once each had its own engine.
+  \item \textbf{Cloud models and rate limits.} For these the problem is time without keys, not speed. A hybrid
+    of glide, shadow-checked cached first actions and event-driven requests cut idle time from 52\% to 29\%.
+  \item \textbf{Skill.} The main limitation is no longer latency or validity but skill: small models press
+    keys quickly and badly.
+\end{itemize}
+
+\section{Future Work}\label{toc:82}
+
+\phantomsection\label{sec:8.2}
+\begin{enumerate}
+  \item \textbf{Human study.} Add the consent screen to the Godot client, obtain the university ethics
+    committee's approval, and measure real players' flow and enjoyment.
+  \item \textbf{Fighter skill.} Fine-tune the local model on game rollouts, for example with group-relative
+    policy optimisation~\cite{shao2024} or preference pairs labelled by an offline critic. Use only
+    open-weight teachers whose licences allow it, never Gemini outputs~\cite{geminiterms}.
+  \item \textbf{Fair inputs before skill.} Add a view cone, hearing tied to noise, and aim-hint error to every
+    key mode, not only Hybrid. Then train a baseline that imitates the playbook from the same text situations,
+    for example with DAgger~\cite{ross2011}, to measure how much skill the inputs allow.
+  \item \textbf{Serving.} Make one engine per fighter the default in the game, or use llama-server with
+    parallel slots and send the grammar; upgrade llama-cpp-python from 0.2.77.
+  \item \textbf{Hybrid in Godot.} Measure the Hybrid in the Godot game and on a paid cloud key. Stop glide and
+    cached moves while an enemy is visible.
+  \item \textbf{Continuous-control RL.} Soft actor-critic suits continuous aim and
+    movement~\cite{haarnoja2018,christodoulou2019}, but it would replace the LLM rather than help it, so it
+    remains a separate direction.
+  \item \textbf{Learning from all players.} Retrain the fighters from consented player data, with poisoning
+    limits that apply at any volume and model releases that honour deletions.
+\end{enumerate}

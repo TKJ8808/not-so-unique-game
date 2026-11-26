@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-dfe9c79a52b02c66fadb
 extends SceneTree
 ## Builds the wilds ("Open hills") map and renders it from a few places, with a soldier for scale.
 ## Prints build time, triangles, cover points and how much grass was placed.

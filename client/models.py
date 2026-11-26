@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-83e3360f2f0309b0f363
 """Box models for fighters and bots, shared by the OpenGL and the software renderer.
 
 A part is (centre, half size, colour, edge colour or None) in model space: x to the model's

@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-d8555444fb8b81f352bd
 """LLM pilot: a language model plays one fighter, like a coach calling plays every few seconds.
 
 Every `think_s` seconds (sooner when something important happens) the pilot writes a short

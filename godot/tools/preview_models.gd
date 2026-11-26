@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-a92c891576619e82e626
 extends SceneTree
 ## Renders models in a row (1 m grid on the floor, a 1.8 m post for size), from the front-right.
 ##   godot --path godot --script res://tools/preview_models.gd -- OUT.png res://a.gltf res://b.gltf ...

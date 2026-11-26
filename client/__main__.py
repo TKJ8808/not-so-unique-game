@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-34126391199baea142b6
 """Adaptive Arena desktop client.
 
     python -m client                                  # main menu: every mode, pick any AI

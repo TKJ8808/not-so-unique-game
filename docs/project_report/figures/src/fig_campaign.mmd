@@ -1,0 +1,9 @@
+flowchart LR
+  M[Menu: Commander] --> S[Start level L: squad min 8, 4+L/2; HP 80+10(L-1)]
+  S --> F[Fight]
+  F <--> P[Esc: pause]
+  F --> E[Round end]
+  E --> W{Won?}
+  W -->|yes, L<10| N[Next level, save best] --> S
+  W -->|yes, L=10| R[Play again]
+  W -->|no| A[Play again / Back to menu]

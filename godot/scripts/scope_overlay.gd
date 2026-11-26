@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-10505bfb782e84b7d822
 extends CanvasLayer
 ## What you see through the rifle's 4x scope: a round view with a black surround, a duplex
 ## reticle (thick posts at the edge, a thin cross in the middle, a centre dot), mil marks, and a

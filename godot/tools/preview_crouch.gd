@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-b5fa855b08f40fdbf8da
 extends SceneTree
 ## Renders the crouch: soldier standing, crouched still, crouch-walking, and the alien crouched, seen
 ## from the side and from the front-quarter, next to a 1.8 m and a 1.1 m post (the standing and

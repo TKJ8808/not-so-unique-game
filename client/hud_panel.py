@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-32d3a0f4daa032f97ddf
 """2D overlay for the commander mode: player HUD, AI commander panel, bot markers, screens.
 
 Draws onto a transparent pygame surface; the OpenGL scene uploads it as a texture

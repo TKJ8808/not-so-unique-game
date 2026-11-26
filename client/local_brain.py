@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-c9f0e95ef64d97c1523c
 """The brain server's logic inside the game process: no network, no separate server.
 
 LocalBrain builds the same Hub the server uses (server/app.py::build_hub) with the engine you

@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-244cab93ef4046b2ab1c
 """Synthesizes Elder Mind's own sound effects (rifle, reload, hit and kill cues, power-ups, scope,
 countdown, match stings, menu and city ambience) as 16-bit mono WAV files in godot/assets/audio/sfx/.
 

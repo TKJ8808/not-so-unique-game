@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-77e02d4bfe2489bd083c
 """Check whether this PC's llama.cpp build can load a Hugging Face GGUF, without downloading it.
 
     python tools/gguf_compat_probe.py REPO FILE [REPO FILE ...]

@@ -1,0 +1,190 @@
+% Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+% Original work of Tarun Kumar Jain. Signature: EM3-f6c0e8ed5fefa05d83e7
+% Generated from tools/report/content_*.py by tools/report/thesis_export.py.
+
+\chapter{Introduction}\label{toc:1}\label{ch:intro}
+
+\phantomsection\label{sec:1.1}
+Opponents in commercial action games are usually built from finite-state machines, behaviour trees or
+goal-oriented planners written by designers~\cite{isla2005,orkin2006}. These techniques make an opponent
+readable and dependable, but every player meets the same opponent. A player who learns the script beats it,
+and a beginner who does not is beaten every time. Game AI research addresses this in two
+ways~\cite{yannakakis2018}. The first is \emph{player modelling}: measuring how a player behaves. The second
+is \emph{dynamic difficulty adjustment} (DDA): changing the challenge while the game is played, so the player
+stays between boredom and frustration~\cite{hunicke2005,csik1990}. Valve's AI Director in \emph{Left 4 Dead}
+is a well-known commercial example that paces enemy waves to the team's state~\cite{booth2009}.
+
+Large language models (LLMs) add a third possibility: an opponent that reads a description of the situation
+and decides in words or actions, without a hand-written rule for every case. LLM agents can reason and act in
+text environments~\cite{yao2023}, improve from verbal feedback~\cite{shinn2023} and explore open-ended games
+such as Minecraft~\cite{wang2023}. Recent systems play 3D games through keyboard and
+mouse~\cite{lumine2025,gametars2025}. In a fast shooter, however, a decision must arrive in well under a
+second, and a model that is slow, wrong or unavailable still has to leave a playable game.
+
+\phantomsection\label{sec:1.2}
+The motivation is to find out how far an adaptive opponent can go on a single consumer PC (an RTX 4060 laptop
+GPU with 8~GB) without cloud services, and to measure the result honestly. Two questions drive the work:
+
+\begin{enumerate}
+  \item Can a small, inspectable learner keep fights close for different kinds of players by choosing
+    \emph{how} a squad attacks, rather than by secretly changing damage or health?
+  \item Can an LLM play a real-time fighter itself, decision by decision, with latency close to human reaction
+    time and without a scripted fallback doing the playing?
+\end{enumerate}
+
+\phantomsection\label{sec:1.3}
+Design, implement and evaluate a 3D arena shooter whose opponents (i) adapt their tactics to the observed
+behaviour of each player so that the fight stays in a target band of closeness, and (ii) can be played by any
+LLM the player chooses (local file, local server or cloud model with the player's own key). Each AI decision
+must be measured for latency, validity, and how often the model rather than a script was in control. The
+system must be secure by default, must keep each player's API keys private, and must collect data only with
+consent.
+
+\section{Objectives}\label{toc:2}
+
+\phantomsection\label{sec:1.4}
+\begin{enumerate}
+  \item Build a playable Godot 4 game with five modes (Duel, Commander campaign, Free-for-all, Teams, Watch AI
+    vs AI), two maps and LAN multiplayer.
+  \item Build an AI service that turns telemetry into 22 behaviour features, labels six player archetypes, and
+    selects one of eight counter plans with a contextual bandit that learns from all players.
+  \item Constrain LLM outputs with grammars and schemas so that every answer can be executed.
+  \item Measure the system in a simulator with pre-registered statistics: paired seeds, bootstrap confidence
+    intervals and Holm correction.
+  \item Reduce LLM decision latency and compare alternative architectures for covering the remaining delay.
+  \item Document security, privacy and authorship controls.
+\end{enumerate}
+
+\subsection{Scope and Limitations}\label{toc:3}
+
+\phantomsection\label{sec:1.5}
+\begin{itemize}
+  \item \textbf{In scope:} the Godot client; the FastAPI AI service; the brain (features, archetypes, LinUCB,
+    reward); the LLM commander and fighters; the headless Python simulator; LAN play through a Colyseus relay;
+    the experiment and report tooling.
+  \item \textbf{Evaluation population:} scripted simulated players with six archetypes and skill between 0.2
+    and 0.9. \textbf{No human-subject data has been collected; approval from the university's ethics committee
+    is pending.} Claims about real players are therefore stated as hypotheses.
+  \item \textbf{Deployment:} desktop (Windows), with the AI service on the same PC or on one LAN host. The
+    earlier Pygame client and browser build were superseded by the Godot client and are not evaluated here.
+  \item \textbf{Not in scope:} commercial release, anti-cheat, matchmaking, or training large models.
+\end{itemize}
+
+\subsection{Contributions}\label{toc:4}
+
+\phantomsection\label{sec:1.6}
+\begin{itemize}
+  \item A complete, playable game with an adaptive commander and LLM fighters (Chapter~\ref{ch:system}).
+  \item A reproducible simulation study of 8,112 careers (Chapter~\ref{ch:results}). The designer's intuitive
+    counter table matched the measured best plan for 0 of 6 archetypes, and a contextual bandit beat that
+    table.
+  \item Per-request grammars that raised commander validity from 33/60 to 60/60 answers.
+  \item A measured comparison of latency architectures for LLM fighters: a fairness-first plan, a
+    latency-first plan, two versions of a per-model answer cache, and a hybrid of these. The comparison shows
+    where each one fails.
+  \item A keyed authorship-signature scheme applied to every source file (Section~\ref{sec:5.10}).
+\end{itemize}
+
+\section{Background and Literature Survey}\label{toc:5}\label{newsec:lit}
+
+\subsection{Scripted Game AI}\label{toc:6}
+
+\phantomsection\label{sec:2.1}
+Halo 2 organised its combatant AI as a behaviour tree, a hierarchy of prioritised behaviours, to keep a large
+decision space understandable~\cite{isla2005}. F.E.A.R. used goal-oriented action planning: a small
+finite-state machine (go to, animate, use smart object) driven by an A*-style planner over
+actions~\cite{orkin2006}. Both produce convincing squads, but the counter-strategy each squad uses is fixed at
+design time. The Commander in this project keeps a designer-written layer of eight counter plans with
+role-based formations, and replaces the fixed mapping from situation to plan with a learned one.
+
+\subsection{Dynamic Difficulty Adjustment and Flow}\label{toc:7}
+
+\phantomsection\label{sec:2.2}
+Csikszentmihalyi describes \emph{flow} as the state in which challenge matches skill~\cite{csik1990}. Hunicke
+argues for DDA that changes the game without the player noticing, and warns that players feel cheated by
+visible rubber-banding~\cite{hunicke2005}. The Left 4 Dead AI Director estimates each survivor's intensity and
+builds up or relaxes enemy pressure accordingly~\cite{booth2009}. This project follows the same goal but
+changes only \emph{tactics}. Bot damage, health and the player's weapons are never altered during a match. The
+target is an advantage band of 0.40--0.50 rather than a hidden intensity score.
+
+\subsection{Multi-Armed and Contextual Bandits}\label{toc:8}
+
+\phantomsection\label{sec:2.3}
+A multi-armed bandit repeatedly chooses among K actions and observes only the reward of the action chosen.
+UCB1 adds an exploration bonus to each action's mean reward and achieves logarithmic regret~\cite{auer2002}.
+Contextual bandits condition the choice on a feature vector. LinUCB models the expected reward of each arm as
+a linear function of the context and adds a confidence-width bonus~\cite{li2010}. Its regret was analysed by
+Chu et al.~\cite{chu2011}. When the environment drifts, discounting old observations helps~\cite{russac2019}.
+Because the chosen action's probability (its propensity) is logged, a new policy can be evaluated offline with
+inverse-propensity scoring (IPS) and its self-normalised form (SNIPS)~\cite{swaminathan2015}. These properties
+fit the Commander well: few arms (8), a moderate context (29 values), one decision every 20~s, and the need to
+explain each choice.
+
+\subsection{LLM Agents}\label{toc:9}
+
+\phantomsection\label{sec:2.4}
+ReAct interleaves reasoning traces with actions~\cite{yao2023}. Reflexion stores verbal feedback about
+failures and uses it in later attempts~\cite{shinn2023}. Voyager builds a library of code skills in
+Minecraft~\cite{wang2023}, and Generative Agents simulate believable characters with memory and
+reflection~\cite{park2023}. In robotics, SayCan combines an LLM's proposals with learned value
+functions~\cite{ahn2022}, and Code as Policies has the LLM write executable control programs~\cite{liang2023}.
+These systems decide at the scale of seconds to minutes. Lumine and Game-TARS show agents that act through
+keyboard and mouse in real time, using large vision-language models and extensive
+training~\cite{lumine2025,gametars2025}. This project studies a much smaller setting: a 0.5--3 B parameter
+model on a laptop GPU, given a text description of the situation.
+
+\subsection{Latency in Networked and Agentic Systems}\label{toc:10}
+
+\phantomsection\label{sec:2.5}
+Networked games have long hidden latency with client prediction and lag compensation~\cite{bernier2001}. For
+LLM agents, speculative actions run a fast predictor in parallel and commit its action only when the slow
+model agrees~\cite{specact2025}. That is lossless only when wrong guesses can be undone, which a shooter
+cannot do. Providers also cache repeated prompt prefixes~\cite{geminicache}. Llama.cpp reuses the key-value
+cache of a shared prompt prefix, and its GBNF grammars force outputs into a format~\cite{llamacpp}.
+
+\subsection{Comparison of Existing Approaches}\label{toc:11}
+
+\phantomsection\label{sec:2.6}
+\begin{table}[H]
+\centering
+\caption[Existing approaches compared with this project]{Existing approaches compared with this project}\label{tab:existing}
+\footnotesize\setstretch{1.0}
+\begin{tabularx}{\linewidth}{|>{\RaggedRight\arraybackslash\hsize=1.219\hsize}X|>{\RaggedRight\arraybackslash\hsize=1.125\hsize}X|>{\RaggedRight\arraybackslash\hsize=0.938\hsize}X|>{\RaggedRight\arraybackslash\hsize=0.844\hsize}X|>{\RaggedRight\arraybackslash\hsize=0.750\hsize}X|>{\RaggedRight\arraybackslash\hsize=1.125\hsize}X|}
+\hline
+\textbf{Approach} & \textbf{Adapts to player} & \textbf{Decision time} & \textbf{Explainable} & \textbf{Runs on one PC} & \textbf{Example} \\ \hline
+Behaviour tree / FSM & No & < 1~ms & Yes & Yes & Halo 2~\cite{isla2005} \\ \hline
+Goal-oriented planning & Per situation & ms & Yes & Yes & F.E.A.R.~\cite{orkin2006} \\ \hline
+Pacing director & Team intensity & ms & Partly & Yes & Left 4 Dead~\cite{booth2009} \\ \hline
+Deep RL agents & Through training & ms (after training) & No & Training: no & ~\cite{yannakakis2018} \\ \hline
+LLM agents (text) & Through prompt and memory & seconds & Partly (text) & Small models only & ReAct, Voyager~\cite{yao2023,wang2023} \\ \hline
+Real-time VLM game agents & Through training & about 0.2~s (large models) & Partly & No & Lumine, Game-TARS~\cite{lumine2025,gametars2025} \\ \hline
+\textbf{This project} & \textbf{Bandit over plans, learns from all players} & \textbf{Plan per 20~s; keys $\sim$0.1~s locally} & \textbf{Yes (plan, propensity, archetype)} & \textbf{Yes} & Elder Mind \\ \hline
+\end{tabularx}
+\end{table}
+
+\subsection{Research Gap}\label{toc:12}
+
+\phantomsection\label{sec:2.7}
+Published LLM game agents either decide slowly in text worlds or rely on large models trained for weeks.
+Commercial adaptive systems change pacing but not the tactics each player meets. No surveyed system combines
+(a) a transparent bandit that learns which counter plan suits which player across many players, (b) an LLM
+constrained to carry out that plan, and (c) LLM fighters measured for how much of the time the model, rather
+than a script, is actually in control. This project addresses that gap on consumer hardware and reports both
+negative and positive results.
+
+\section{Organization of the Report}\label{toc:13}
+
+The remaining chapters of the project report are described as follows:
+
+\begin{itemize}
+  \item Chapter~\ref{ch:system} describes the proposed system, the working methodology, the standards used,
+    and the software and hardware details.
+  \item Chapter~\ref{ch:cost} gives the cost of the project and the feasibility study.
+  \item Chapter~\ref{ch:results} presents the testing, the results and their discussion.
+  \item Chapter~\ref{ch:conclusion} concludes the report and gives the future work.
+  \item Chapter~\ref{ch:appendix} is the appendix: protocol and database reference, test commands, run
+    instructions, a user manual, the authorship check and source code excerpts.
+  \item The references and the biodata of the team follow.
+\end{itemize}
+
+\phantomsection\label{sec:1.7}

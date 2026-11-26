@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-50d02741cb98dcf51780
 from typing import Dict, List, Optional, Tuple, Any
 
 class Weapon:

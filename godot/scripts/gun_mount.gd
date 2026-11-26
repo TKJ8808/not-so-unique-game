@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-7a29589c4083163b4ddf
 extends SkeletonModifier3D
 ## Puts the rifle in the character's hands, after the animation of each frame:
 ## 1. bends the spine by the aim pitch, so the arms (and the rifle) point where the fighter aims;

@@ -1,0 +1,14 @@
+flowchart TB
+  subgraph Autoloads_and_scenes
+    session.gd; lan.gd; sfx.gd; menu.gd; main.gd; arena.gd
+  end
+  subgraph Match
+    fighter.gd; fighter_ai.gd; bot.gd; brain_link.gd; fighter_link.gd; hud[hud.gd / arena_hud.gd]
+  end
+  subgraph World
+    world.gd; city_builder.gd; wilds_look.gd; props[crouch_pose.gd, gun.gd, pickups]
+  end
+  main.gd --> bot.gd & brain_link.gd
+  arena.gd --> fighter.gd & fighter_link.gd
+  fighter_ai.gd -->|ctrl| fighter.gd
+  fighter_ai.gd --> world.gd

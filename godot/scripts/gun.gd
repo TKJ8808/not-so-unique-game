@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-7d01235eae41cd051b0a
 extends Node3D
 ## The rifle every fighter carries: the AKM model from res://assets/props/akm (a box rifle when the
 ## model is missing) with a standard 4x scope on its top rail. It hangs on the fighter's aim pivot,

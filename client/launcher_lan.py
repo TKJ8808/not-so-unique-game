@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-9ee503f71ef71bc66e67
 """LAN party screens of the main menu: host a game, find games on the network, the lobbies.
 
 Mixed into client/launcher.py's Launcher. Screens:

@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-33b5f533938145e28d51
 """GameSim: headless, deterministic Adaptive Arena match.
 
 Reuses the game's Arena (procedural layout, spawn search, rotating powerup,

@@ -1,0 +1,77 @@
+% Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+% Original work of Tarun Kumar Jain. Signature: EM3-e7d355e8c1a2f41a6743
+% Generated from tools/report/content_*.py by tools/report/thesis_export.py.
+
+\chapter{Cost Analysis}\label{toc:50}\label{ch:cost}
+
+\section{List of Components and their Cost}\label{toc:51}
+
+Elder Mind was built with free and open-source software and freely licensed assets, and it runs on a single
+laptop. The costs of the components used in this project are given below in Table~\ref{tab:cost}.
+
+\begin{table}[!htbp]
+\centering
+\caption[List of components and their costs]{List of components and their costs}\label{tab:cost}
+\small\setstretch{1.0}
+\begin{tabularx}{\linewidth}{|>{\RaggedRight\arraybackslash\hsize=0.738\hsize}X|>{\RaggedRight\arraybackslash\hsize=1.662\hsize}X|>{\RaggedRight\arraybackslash\hsize=0.600\hsize}X|}
+\hline
+\textbf{Component} & \textbf{Details} & \textbf{Cost} \\ \hline
+Development laptop & NVIDIA GeForce RTX 4060 Laptop GPU (8~GB), Intel Core i9-13900H, 16~GB RAM; used for development, local inference and simulation & [to be filled by the team] \\ \hline
+Game engine & Godot Engine 4.7.2 (MIT licence) & ₹ 0 \\ \hline
+AI service & Python 3.11, FastAPI, uvicorn, NumPy, pydantic (open source) & ₹ 0 \\ \hline
+Local inference & llama.cpp and llama-cpp-python (MIT); Qwen2.5 GGUF models (Apache 2.0 for 0.5B and 1.5B, Qwen Research licence for 3B) & ₹ 0 \\ \hline
+Multiplayer relay & Colyseus 0.18 on Node.js (MIT) & ₹ 0 \\ \hline
+Assets & Poly Haven and Kenney (CC0); Mixamo characters (free with an Adobe account); open fonts & ₹ 0 \\ \hline
+Cloud language models & Gemini and OpenRouter free tiers, used only with the player's own key & ₹ 0 \\ \hline
+Report and test tooling & LaTeX (Tectonic), matplotlib, pytest & ₹ 0 \\ \hline
+\textbf{Total} &  & \textbf{₹ 0} plus the laptop \\ \hline
+\end{tabularx}
+\end{table}
+
+Local models cost nothing per request. A cloud model is optional and is paid for by the player's own API key
+at the provider's prices; the experiments in this report used free tiers only. LAN play needs no server other
+than the host's PC.
+
+\section{Feasibility Study}\label{toc:52}
+
+\phantomsection\label{sec:3.6}
+\subsection{Technical Feasibility}\label{toc:53}
+
+\phantomsection\label{sec:3.6.1}
+All parts run on one laptop. Godot handles rendering and physics, and bakes navigation meshes for the
+bots~\cite{godotnav}. The Q4 1.5 B model uses about 2~GB of VRAM, and four copies ran together on the 8~GB GPU
+in the slot benchmark (Section~\ref{sec:7.6}). The headless simulator takes about 3.1~s of wall time per match
+on one core; with 16 worker processes the 226,080-match study was feasible on the laptop.
+
+\subsection{Economic Feasibility}\label{toc:54}
+
+\phantomsection\label{sec:3.6.2}
+All software is open source. The textures and models from Poly Haven are CC0~\cite{polyhaven}; the other
+assets (Kenney audio, DejaVu fonts, Mixamo characters) are used under their own free licences, and the Mixamo
+files are not redistributed. Local models cost nothing per call. Cloud models are optional and paid by the
+player's own key. The development cost is the team's time and an existing laptop.
+
+\subsection{Operational Feasibility}\label{toc:55}
+
+\phantomsection\label{sec:3.6.3}
+A single script (\code{godot\textbackslash{}\allowbreak{}play.\allowbreak{}ps1}) starts the AI service and the
+game. The game remains playable offline. LAN play needs one host PC running the relay.
+
+\subsection{Legal and Ethical Feasibility}\label{toc:56}
+
+\phantomsection\label{sec:3.6.4}
+Pooling players' API keys was rejected: Section 2(d) of the Google APIs Terms of Service (API Limitations)
+forbids attempts to circumvent the request limits Google sets~\cite{googleterms}. Google's Gemini terms also
+forbid using the service to develop competing models, so outputs from Gemini are never used to train local
+models~\cite{geminiterms}. Gameplay data is stored only after consent, but the Godot client does not yet show
+a consent screen. Human-subject collection is therefore off until the university's ethics committee approves
+the study (Chapter~\ref{ch:conclusion}).
+
+\subsection{Schedule Feasibility}\label{toc:57}
+
+\phantomsection\label{sec:3.6.5}
+The dates below come from the project's own reports and its git history. The original Pygame game's
+development diary has entries up to 2026-08-31 and 2026-09-20. The feasibility study is dated 2026-10-22, the
+brain, server and simulator results 2026-10-23, and the menu, LLM fighters and LAN play 2026-10-24. The Godot
+port and the latency work were committed on 11 and 12 November 2026, and the architecture experiments and this
+report followed. Work that needs ethics-committee approval or long training is listed as future scope.

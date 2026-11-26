@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-9f0532b82c8e3ff695a7
 extends Node
 ## Connection to the Python brain server, protocol v1 (docs/protocol_v1.md), over a WebSocket.
 ##
@@ -14,6 +16,7 @@ signal plan_received(plan)
 signal orders_received(orders)
 signal broadcast_received(text)
 signal summary_received(summary)
+signal coach_received(note)
 signal status_changed(text)
 
 var url := "ws://127.0.0.1:8000/v1/ws"
@@ -142,6 +145,8 @@ func _on_message(text: String) -> void:
 			broadcast_received.emit(str(m.get("text", "")))
 		"match_summary":
 			summary_received.emit(m)
+		"coach_note":
+			coach_received.emit(m)
 		"error":
 			last_error = "%s: %s" % [m.get("code", ""), m.get("message", "")]
 			if m.get("code", "") in ["auth", "hello_required", "world", "origin"]:

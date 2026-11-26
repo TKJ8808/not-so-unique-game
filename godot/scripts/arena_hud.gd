@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-db74a4f5a6e9d83e31c0
 extends CanvasLayer
 ## The fighter match's screen: time and score, kill feed, a card for every AI fighter (its model,
 ## tactic, reason, and whether the model or the playbook chose it), what the AIs say, your health
@@ -30,20 +32,34 @@ var _center: Label
 var _hint: Label
 var _pause: PanelContainer
 var _end: PanelContainer
+var _loader = null
 var _feed_items: Array = []       # [Label, expires]
 var _chat_items: Array = []
 var _clock := 0.0
 var _next_cards := 0.0
+var _hit_fx: ColorRect
+var _hurt_a := 0.0
+var _prev_hp := -1.0
+var _arena_ref = null
+var _telemetry_lab := false
 
 
 func _ready() -> void:
 	layer = 5
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	_root = Control.new()
 	_root.theme = UI.theme()
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_root)
+	if not Session.settings_changed.is_connected(_apply_hud_prefs):
+		Session.settings_changed.connect(_apply_hud_prefs)
 	UI.vignette(_root, 0.5)
+	_hit_fx = ColorRect.new()
+	_hit_fx.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_hit_fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hit_fx.color = Color(0.95, 0.12, 0.22, 0.0)
+	_root.add_child(_hit_fx)
 	_top = _shadow_label(20)
 	_place(_top, Control.PRESET_CENTER_TOP, Vector2(-330, 10), Vector2(660, 0))
 	_top.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -187,10 +203,36 @@ func center(text: String) -> void:
 
 
 # ---------------------------------------------------------------- cards
+func _is_story_mode(arena = null) -> bool:
+	if arena != null:
+		return str(arena.mode) == "story"
+	if _arena_ref != null and is_instance_valid(_arena_ref):
+		return str(_arena_ref.mode) == "story"
+	return str(Session.config.get("mode", "")) == "story"
+
+
+func _sync_cards_visibility() -> void:
+	if _cards == null:
+		return
+	if _is_story_mode():
+		_cards.visible = _telemetry_lab
+	else:
+		_cards.visible = not bool(Session.get_setting("hud_compact", false))
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if _is_story_mode() and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_F8:
+		_telemetry_lab = not _telemetry_lab
+		_sync_cards_visibility()
+		feed("Telemetry Lab: %s" % ("ON" if _telemetry_lab else "OFF"), UI.ACCENT)
+		get_viewport().set_input_as_handled()
+
+
 func build_cards(fighters: Array) -> void:
 	for c in _cards.get_children():
 		c.queue_free()
 	_card_refs.clear()
+	_sync_cards_visibility()
 	for f in fighters:
 		if f.brain == null or (f.is_human and not f.brain.uses_model()):
 			continue
@@ -319,11 +361,14 @@ func _update_key_card(f, r: Dictionary) -> void:
 		var lit := held.has(k)
 		r["caps"][k][0].add_theme_stylebox_override("panel", r["on"] if lit else r["off"])
 		r["caps"][k][1].add_theme_color_override("font_color", Color(0.04, 0.04, 0.08) if lit else UI.TEXT)
-	var badge := "KEYS"
+	var badge := "HYBRID" if ai.hybrid else "KEYS"
 	var bcol := UI.GOOD
 	if not ai.key_mode():
 		badge = "NO MODEL"
 		bcol = UI.BAD
+	elif ai._from_cache and ai._current != null:
+		badge = "CACHED"                     # the model's own earlier answer for a similar moment
+		bcol = UI.ACCENT
 	elif ai.standing_in:
 		badge = "THINKING…"
 		bcol = UI.WARN
@@ -449,12 +494,31 @@ func _escape(s: String) -> String:
 
 
 # -------------------------------------------------------------- update
+func _story_objective_line(arena, bp: Dictionary) -> String:
+	if arena.quest_engine != null and arena.quest_engine.steps.size() > 0:
+		var idx := clampi(int(arena.quest_engine.step_idx), 0, arena.quest_engine.steps.size() - 1)
+		return str(arena.quest_engine.steps[idx].get("title", "Complete chapter objective"))
+	var obj: Dictionary = bp.get("objective", {})
+	return str(obj.get("primary", "eliminate_all")).replace("_", " ").capitalize()
+
+
 func update(delta: float, arena, me) -> void:
+	_arena_ref = arena
 	_tick(delta)
 	var left: float = maxf(0.0, arena.round_s - arena.t)
-	_top.text = "%d:%02d  ·  first to %d kill%s\n%s" % [int(left) / 60, int(left) % 60, arena.kills_to_win,
-			"" if arena.kills_to_win == 1 else "s", arena.score_line()]
-	_hint.visible = _clock < 12.0 or arena.human == null
+	if arena.mode == "story":
+		var ch_title := str(arena.story_blueprint.get("title", "Architect Story"))
+		_top.text = "%d:%02d  ·  %s\n%s" % [int(left) / 60, int(left) % 60, ch_title,
+				_story_objective_line(arena, arena.story_blueprint)]
+		_sync_cards_visibility()
+		if arena.human != null:
+			_hint.text = "[F] Command VEX-09 · [E] Hack · [Shift] Sprint · [RMB] Scope · [K] Parry · [F8] Telemetry Lab"
+		_hint.visible = true
+	else:
+		var goal := "most kills wins" if arena.kills_to_win <= 0 else ("first to %d kill%s" % [arena.kills_to_win,
+				"" if arena.kills_to_win == 1 else "s"])
+		_top.text = "%d:%02d  ·  %s\n%s" % [int(left) / 60, int(left) % 60, goal, arena.score_line()]
+		_hint.visible = _clock < 12.0 or arena.human == null
 	_vitals.visible = me != null
 	_ammo_box.visible = me != null
 	if me != null:
@@ -472,9 +536,16 @@ func update(delta: float, arena, me) -> void:
 		_update_cards(arena)
 
 
+func hitmarker() -> void:
+	_cross.hit()
+
+
 func _tick(delta: float) -> void:
 	# The HUD's clock, and the kill feed and chat lines that have been up long enough.
 	_clock += delta
+	if _hurt_a > 0.0:
+		_hurt_a = maxf(0.0, _hurt_a - delta * 2.8)
+		_hit_fx.color.a = _hurt_a * 0.28
 	for list in [_feed_items, _chat_items]:
 		while not list.is_empty() and _clock >= float(list[0][1]):
 			list.pop_front()[0].queue_free()
@@ -483,6 +554,9 @@ func _tick(delta: float) -> void:
 func _show_vitals(hp_now: float, hp_max: float, bar: Color, mag: int, spare: int, reloading: bool, info: String,
 		aim: bool, fired: bool) -> void:
 	# Bottom left: health bar and number (red when low) and the status line; bottom right: ammo.
+	if _prev_hp >= 0.0 and hp_now < _prev_hp - 0.5:
+		_hurt_a = 1.0
+	_prev_hp = hp_now if hp_now > 0.0 else -1.0
 	var hp := maxf(0.0, hp_now)
 	var low: bool = hp < 35.0
 	_hp.text = "%d" % int(hp)
@@ -499,20 +573,46 @@ func _show_vitals(hp_now: float, hp_max: float, bar: Color, mag: int, spare: int
 		_cross.kick()                                # just fired: the ticks spread
 
 
+# ---------------------------------------------------------------- loading
+func show_loading(title: String, sub := "", progress := 0.2) -> void:
+	if _loader == null or not is_instance_valid(_loader):
+		_loader = UI.show_loading(_root, title, sub, progress)
+	else:
+		_loader.set_state(title, sub, progress)
+
+
+func hide_loading(instant := false) -> void:
+	if _loader != null and is_instance_valid(_loader):
+		_loader.dismiss(instant)
+	_loader = null
+
+
 # ---------------------------------------------------------------- pause
+func _apply_hud_prefs() -> void:
+	_sync_cards_visibility()
+
+
+func _open_pause_settings(resume: Callable, menu: Callable) -> void:
+	if _pause != null:
+		_pause.get_parent().queue_free()
+		_pause = null
+	UI.open_settings_modal(_root, {}, func(): show_pause(true, resume, menu))
+
+
 func show_pause(on: bool, resume: Callable, menu: Callable) -> void:
 	if _pause != null:
 		_pause.get_parent().queue_free()
 		_pause = null
 	if not on:
 		return
-	_pause = _modal(440)
+	_pause = _modal(460)
 	var v: VBoxContainer = _pause.get_child(0)
-	v.add_child(UI.caption("ELDER MIND  //  SIMULATION HALTED", UI.ACCENT, 11))
+	v.add_child(UI.caption("ELDER MIND  //  SIMULATION HALTED", UI.GOLD, 11))
 	v.add_child(UI.heading("Paused", 32, UI.TEXT))
 	v.add_child(UI.label("Everyone stops until you resume.", 14, UI.MUTED))
 	v.add_child(UI.primary(UI.button("Resume", resume, 0, 50)))
-	v.add_child(UI.button("Back to menu", menu, 0, 50))
+	v.add_child(UI.button("Settings", _open_pause_settings.bind(resume, menu), 0, 48))
+	v.add_child(UI.button("Back to menu", menu, 0, 48))
 
 
 func _modal(width: int) -> PanelContainer:
@@ -547,6 +647,9 @@ func show_end(title: String, rows: Array, again: Callable, menu: Callable, again
 	_center.text = ""
 	if _end != null:
 		_end.get_parent().queue_free()
+	if _is_story_mode(_arena_ref):
+		_show_story_end(title, rows, again, menu, again_label)
+		return
 	_end = _modal(1120)
 	var v: VBoxContainer = _end.get_child(0)
 	v.add_child(UI.caption("ELDER MIND  //  MATCH REPORT", UI.PINK, 11))
@@ -573,6 +676,41 @@ func show_end(title: String, rows: Array, again: Callable, menu: Callable, again
 		var lat_s: float = float(r.get("latency_p50", -1.0))
 		grid.add_child(UI.mono(str(r.get("latency", "-")), 17, LatencyGraph.speed_color(lat_s) if lat_s >= 0.0 else UI.TEXT))
 	v.add_child(grid)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	row.add_child(UI.primary(UI.button(again_label, again, 300 if again_label.length() > 12 else 220, 50)))
+	row.add_child(UI.button("Back to menu", menu, 200, 50))
+	v.add_child(row)
+
+
+func _show_story_end(title: String, rows: Array, again: Callable, menu: Callable, again_label: String) -> void:
+	var bp: Dictionary = _arena_ref.story_blueprint if _arena_ref != null else Session.story_session.get("blueprint", {})
+	var ch := int(bp.get("chapter_index", 1))
+	var ch_title := str(bp.get("title", "Chapter %d" % ch))
+	var outcome := str(Session.last_story_result.get("outcome", ""))
+	var won := outcome == "win" or (outcome == "" and (title.to_lower().contains("victory") or title.to_lower().contains("complete")))
+	_end = _modal(680)
+	var v: VBoxContainer = _end.get_child(0)
+	v.add_child(UI.caption("ELDER MIND  //  CHAPTER %d %s" % [ch, "COMPLETE" if won else "FALLEN"], UI.GOOD if won else UI.BAD, 11))
+	v.add_child(UI.heading("Chapter Complete" if won else "Subject Zero Fallen", 30, UI.GOOD if won else UI.BAD))
+	v.add_child(UI.label(ch_title, 17, UI.TEXT, true, true))
+	var box := UI.panel()
+	var bv := VBoxContainer.new()
+	bv.add_theme_constant_override("separation", 6)
+	box.add_child(bv)
+	var player_row: Dictionary = rows[0] if not rows.is_empty() else {}
+	for r in rows:
+		if str(r.get("name", "")) == "Subject Zero" or str(r.get("ai", "")).to_lower().contains("you"):
+			player_row = r
+			break
+	if not player_row.is_empty():
+		bv.add_child(UI.mono("Kills: %d   ·   Deaths: %d   ·   Damage: %d   ·   Accuracy: %d%%" % [
+			int(player_row.get("kills", 0)), int(player_row.get("deaths", 0)),
+			int(player_row.get("damage", 0)), int(round(float(player_row.get("accuracy", 0.0)) * 100.0))
+		], 14, UI.TEXT))
+	bv.add_child(UI.label("The Elder Mind is archiving your choices and combat patterns for the next briefing." if won else
+			"The Elder Mind recorded this defeat and adapted its next response.", 14, UI.MUTED, false, true))
+	v.add_child(box)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
 	row.add_child(UI.primary(UI.button(again_label, again, 300 if again_label.length() > 12 else 220, 50)))

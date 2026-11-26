@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-7a8dd5d1addf76c944e8
 extends Node3D
 ## Fighter matches: Duel, Free-for-all, Teams and AI vs AI (the Godot version of sim/fighters.py
 ## and client/arena_app.py). Every fighter has the same body (fighter.gd); AIs are piloted by
@@ -13,10 +15,27 @@ extends Node3D
 ##   --seconds S (quit after S s, print AA_ARENA {...})  --screenshot PATH --screenshot-at S
 
 const World := preload("res://scripts/world.gd")
+const LevelAssembler := preload("res://scripts/level_assembler.gd")
 const Fighter := preload("res://scripts/fighter.gd")
 const FighterAI := preload("res://scripts/fighter_ai.gd")
 const Link := preload("res://scripts/fighter_link.gd")
 const Hud := preload("res://scripts/arena_hud.gd")
+const BlockBuilder := preload("res://scripts/block_builder.gd")
+const RuleEngine := preload("res://scripts/rule_engine.gd")
+const BrainLink := preload("res://scripts/brain_link.gd")
+const ArtifactSystem := preload("res://scripts/artifact_system.gd")
+const CommsHud := preload("res://scripts/comms_hud.gd")
+const VisualDirector := preload("res://scripts/visual_director.gd")
+const CompanionAI := preload("res://scripts/companion_ai.gd")
+const QuestEngine := preload("res://scripts/quest_engine.gd")
+const CutsceneDirector := preload("res://scripts/cutscene_director.gd")
+const BossController := preload("res://scripts/boss_controller.gd")
+
+signal unit_killed(fighter, shooter)
+signal unit_damaged(fighter, shooter, amount)
+signal unit_yielded(fighter)
+signal wall_broken(pos)
+signal artifact_picked(fighter, artifact_id)
 
 const TEAM_COLORS := [Color(0.25, 0.7, 1.0), Color(1.0, 0.38, 0.32)]
 const TEAM_NAMES := ["Blue", "Red"]
@@ -63,6 +82,26 @@ var _overview := false
 var _rng := RandomNumberGenerator.new()
 var _shot_taken := false
 var _quitting := false
+var _rec_file: FileAccess = null
+var _rec_path := ""
+var _rec_label := ""
+var _rec_next_t := 0.0
+var _rec_flush_t := 0.0
+var block_builder = null
+var rule_engine = null
+var artifact_system = null
+var comms_hud = null
+var visual_director = null
+var companion_ai = null
+var quest_engine = null
+var cutscene_director = null
+var boss_controller = null
+var story_blueprint := {}
+var brain_link = null
+var _cmd_state_t := 0.0
+var _cmd_pick_t := 0.0
+const REC_KEEP := 50
+const REC_STEP_S := 0.2              # 5 Hz movement + perception trace
 
 
 func running() -> bool:
@@ -78,25 +117,36 @@ func _ready() -> void:
 		Lan.arena = self
 	mode = str(cfg.get("mode", "duel"))
 	var rules: Dictionary = cfg.get("rules", {})
-	kills_to_win = int(rules.get("kills", 5))
-	round_s = float(rules.get("round_s", 180.0))
+	kills_to_win = maxi(0, int(rules.get("kills", 5)))
+	round_s = maxf(10.0, float(rules.get("round_s", 180.0)))
 	skill = float(rules.get("skill", 0.6))
 	control = str(rules.get("control", "tactics"))
 	seed_value = int(args.get("seed", str(randi() % 100000)))
 	if net != "":
 		seed_value = int(cfg["lan"].get("seed", 1))   # every PC builds the same world
+	if mode == "story":
+		block_builder = BlockBuilder.new()
+		story_blueprint = BlockBuilder.load_blueprint(self)
+		block_builder.setup(self, story_blueprint)
 	_rng.seed = seed_value
 	process_mode = Node.PROCESS_MODE_ALWAYS          # menus and tests keep working while paused;
 	hud = Hud.new()                                  # the world and the fighters stop (PAUSABLE)
 	hud.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(hud)
-	hud.center("Building the arena...")
-	world = World.new()
+	var map_id: String = block_builder.biome_map_id() if block_builder != null else str(rules.get("map", "city"))
+	var map_label := "Open hills" if map_id == "wilds" else "City streets"
+	hud.show_loading("FORGING BATTLEGROUND", "Scouting %s sector..." % map_label, 0.18)
+	if DisplayServer.get_name() != "headless":
+		await get_tree().process_frame
+	world = LevelAssembler.new() if mode == "story" else World.new()
 	world.process_mode = Node.PROCESS_MODE_PAUSABLE
 	world.pickup_kinds = ["health", "ammo", "health", "powerup"]   # as in sim/fighters.py, plus a med kit
 	add_child(world)
 	_dbg("build")
-	world.build(seed_value, str(rules.get("map", "city")))
+	hud.show_loading("FORGING BATTLEGROUND", "Constructing terrain, cover & pickups...", 0.36)
+	if DisplayServer.get_name() != "headless":
+		await get_tree().process_frame
+	world.build(seed_value, map_id)
 	_dbg("built")
 	Sfx.ambience("ambient_city", -2.0 if world.map == "city" else -6.0)   # wind (and, in the city, a far hum)
 	link = Link.new()
@@ -105,6 +155,7 @@ func _ready() -> void:
 	link.fighters_ready.connect(_on_models_ready)
 	link.message.connect(_on_model_message)
 	link.link_lost.connect(_on_link_lost)
+	hud.show_loading("WEAVING AI PATHING", "Baking navigation mesh & spawn lanes...", 0.58)
 	var map: RID = get_world_3d().navigation_map
 	for _i in 240:                                   # the navigation map is live after one sync
 		await get_tree().physics_frame
@@ -115,7 +166,44 @@ func _ready() -> void:
 	_dbg("nav ready")
 	await world.after_navigation()
 	_dbg("pickups placed")
-	_spawn_fighters()
+	if block_builder != null:
+		visual_director = VisualDirector.new()
+		add_child(visual_director)
+		block_builder.apply_world(self)
+		comms_hud = CommsHud.new()
+		comms_hud.setup(self)
+		add_child(comms_hud)
+		rule_engine = RuleEngine.new()
+		rule_engine.process_mode = Node.PROCESS_MODE_PAUSABLE
+		add_child(rule_engine)
+		rule_engine.setup(self, block_builder, story_blueprint)
+	hud.show_loading("DEPLOYING FIGHTERS", "Preparing combatants & weapons...", 0.78)
+	if block_builder != null:
+		block_builder.spawn_fighters(self)
+		companion_ai = CompanionAI.new()
+		companion_ai.process_mode = Node.PROCESS_MODE_PAUSABLE
+		add_child(companion_ai)
+		for f in fighters + pending:
+			if f.team == 0 and not f.is_human:
+				companion_ai.attach_companion(self, f)
+			elif f.story_role == "hunter_boss" and boss_controller == null:
+				boss_controller = BossController.new()
+				boss_controller.setup(self, f)
+				add_child(boss_controller)
+		quest_engine = QuestEngine.new()
+		quest_engine.setup(self, block_builder, companion_ai)
+		add_child(quest_engine)
+		cutscene_director = CutsceneDirector.new()
+		cutscene_director.setup(self)
+		add_child(cutscene_director)
+		var art = story_blueprint.get("surprise_artifact", null)
+		if typeof(art) == TYPE_DICTIONARY and not (art as Dictionary).is_empty():
+			artifact_system = ArtifactSystem.new()
+			artifact_system.process_mode = Node.PROCESS_MODE_PAUSABLE
+			add_child(artifact_system)
+			artifact_system.setup(self, block_builder, art)
+	else:
+		_spawn_fighters()
 	_dbg("fighters spawned")
 	if human == null:
 		_spec_cam = Camera3D.new()
@@ -126,14 +214,20 @@ func _ready() -> void:
 		_spec_cam.look_at(Vector3.ZERO)
 		hud.hint("Tab: follow the next fighter  ·  O: overview  ·  Esc: menu")
 	else:
-		hud.hint("WASD move · mouse aim · click shoot · right mouse scope · Space jump · Shift sprint · C crouch · K parry · R reload · V camera · Esc pause · F11 window")
+		if mode == "story":
+			hud.hint("WASD move · mouse aim · click shoot · [F] Ping VEX-09 · [E] Hack terminal · K parry · R reload · V cam · Esc pause")
+		else:
+			hud.hint("WASD move · mouse aim · click shoot · right mouse scope · Space jump · Shift sprint · C crouch · K parry · R reload · V camera · Esc pause · F11 window")
 	state = "LOADING"
 	if net == "client":
+		hud.hide_loading(args.has("screenshot"))
 		hud.center("Waiting for the host...")
 		hud.build_cards([])
 		if not args.has("autoplay") and DisplayServer.get_name() != "headless":
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		return                                        # the host's snapshots run this PC's match
+	if not args.has("offline") and mode == "story":
+		_open_commander_link()
 	_open_models()
 	if pending.is_empty():
 		_begin()
@@ -143,11 +237,12 @@ func _begin() -> void:
 	# Every AI's model has loaded or failed: start with the fighters that can play.
 	if state != "LOADING" or net == "client":
 		return
+	hud.hide_loading(args.has("screenshot"))
 	var teams := {}
 	for f in fighters:
 		teams[f.team] = true
 	hud.build_cards(fighters)
-	if teams.size() < 2:
+	if teams.size() < 2 and mode != "story":
 		state = "OVER"
 		outcome = "no_match"
 		var why := "\n".join(load_notes) if not load_notes.is_empty() else "There is nobody to play against."
@@ -158,6 +253,9 @@ func _begin() -> void:
 		return
 	state = "COUNTDOWN"
 	_count_t = 0.0
+	_rec_open()
+	if cutscene_director != null and mode == "story":
+		cutscene_director.play_vista_intro(str(story_blueprint.get("title", "Chapter 1")), block_builder.biome_map_id())
 	if human != null and not args.has("autoplay") and DisplayServer.get_name() != "headless":
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
@@ -222,8 +320,8 @@ func _config() -> Dictionary:
 				label = "Teammate %d" % (i + 1)
 			slots.append({"label": label, "ai": {"id": pid, "kind": "none" if pid == "none" else "model",
 					"label": "Built-in playbook" if pid == "none" else pid, "short": "Playbook AI" if pid == "none" else pid.split(":")[-1].get_file().trim_suffix(".gguf")}})
-		return {"mode": m, "slots": slots, "rules": {"skill": float(args.get("skill", "0.6")), "kills": int(args.get("kills", "5")),
-				"round_s": float(args.get("round-s", "180")), "control": args.get("control", "tactics"),
+		return {"mode": m, "slots": slots, "rules": {"skill": float(args.get("skill", "0.6")), "kills": maxi(0, int(args.get("kills", "5"))),
+				"round_s": maxf(10.0, float(args.get("round-s", "180"))), "control": args.get("control", "tactics"),
 				"camera": "FPS" if args.has("fps") else "TPS", "split": args.has("split"), "map": args.get("map", "city")}}
 	return Session.config
 
@@ -300,6 +398,55 @@ func _spawn_fighters() -> void:
 			f.brain = brain
 		if not waits:
 			fighters.append(f)
+
+
+var _story_fid := 10
+
+
+func spawn_story_fighter(spec: Dictionary, add_now := true):
+	var fid := 0 if bool(spec.get("human", false)) else _story_fid
+	if fid != 0:
+		_story_fid += 1
+	var t_id := int(spec.get("team", 1))
+	var col: Color = BlockBuilder.TEAM_COLOR.get(t_id, FFA_COLORS[fid % FFA_COLORS.size()])
+	var ai: Dictionary = spec.get("ai", {})
+	var info := "Subject Zero (keyboard and mouse)" if bool(spec.get("human", false)) else str(ai.get("label", "Built-in playbook"))
+	var f = Fighter.new()
+	f.setup(fid, str(spec.get("name", "Unit")), t_id, col, bool(spec.get("human", false)), info)
+	f.bot_id = str(fid)
+	f.tag = str(spec.get("tag", ""))
+	f.story_role = str(spec.get("role", ""))
+	if f.story_role in ["defector", "ally_escort", "companion"]:
+		f.character = "operator"
+	if f.story_role == "hunter_boss":
+		f.visual_scale = 1.38
+	f.no_respawn = bool(spec.get("no_respawn", true))
+	f.gravity_scale = float(spec.get("gravity_scale", 1.0))
+	f.arena = self
+	f.process_mode = Node.PROCESS_MODE_PAUSABLE
+	var waits: bool = not bool(spec.get("human", false)) and str(ai.get("kind", "none")) != "none"
+	if waits:
+		pending.append(f)
+	elif add_now:
+		var p: Vector3 = spec.get("spawn_pos", _spawn_point(f))
+		f.position = p
+		f.rotation.y = float(spec.get("spawn_yaw", 0.0 if spec.has("spawn_pos") else atan2(p.x, p.z)))
+		add_child(f)
+	if bool(spec.get("human", false)):
+		human = f
+		f.make_camera(str((cfg.get("rules", {}) as Dictionary).get("camera", "TPS")) == "FPS")
+		if args.has("autoplay"):
+			var auto = FighterAI.new()
+			auto.attach(f, self, 0.6, {}, "tactics", seed_value * 31 + fid)
+			f.brain = auto
+	else:
+		var brain = FighterAI.new()
+		brain.attach(f, self, skill, ai, str(spec.get("control", "tactics")), seed_value * 31 + fid)
+		brain.yield_hp_pct = float(spec.get("yield_hp_pct", 0.0))
+		f.brain = brain
+	if not waits and add_now:
+		fighters.append(f)
+	return f
 
 
 func fighter_by_id(id: int):
@@ -382,8 +529,10 @@ func on_hit(shooter, target, amount: float) -> void:
 		return
 	if shooter == human:
 		Sfx.play("hitmarker", -4.0, 0.08)
+		hud.hitmarker()
 	shooter.hits += 1
 	shooter.damage_dealt += dealt
+	unit_damaged.emit(target, shooter, dealt)
 	var d: float = shooter.global_position.distance_to(target.global_position)
 	shooter.events.append({"kind": "damage_dealt", "amount": dealt, "dist": d, "target": target.fid})
 	target.events.append({"kind": "damage_taken", "amount": dealt, "source": shooter.fid})
@@ -394,22 +543,48 @@ func on_hit(shooter, target, amount: float) -> void:
 			Sfx.play("death", -2.0, 0.0)
 		shooter.kills += 1
 		target.deaths += 1
-		target.respawn_at = t + RESPAWN_S
+		target.respawn_at = -1.0 if target.no_respawn else (t + RESPAWN_S)
 		shooter.events.append({"kind": "kill", "target": target.fid})
 		target.events.append({"kind": "death", "source": shooter.fid})
+		if target.brain != null:
+			target.brain.on_death(t, shooter)
+		unit_killed.emit(target, shooter)
 		var line := "%s took down %s" % [shooter.fname, target.fname]
 		feed_log.append([snappedf(t, 0.1), line])
+		record("combat", {"event": "kill", "shooter": shooter.fname, "target": target.fname,
+				"amount": snappedf(dealt, 0.1), "dist": snappedf(d, 0.1), "text": line})
 		hud.feed(line, shooter.color.lightened(0.2))
 		Lan.send_event({"k": "feed", "text": line, "fid": shooter.fid, "victim": target.fid, "by": shooter.fname})
 		if target == human:
 			hud.center("Taken down by %s\nback in %d s" % [shooter.fname, int(RESPAWN_S)])
 		_check_end()
+	else:
+		record("combat", {"event": "hit", "shooter": shooter.fname, "target": target.fname,
+				"amount": snappedf(dealt, 0.1), "dist": snappedf(d, 0.1)})
 
 
 func on_say(f, line: String) -> void:
 	hud.chat(f.fname, f.color, line)
 	Sfx.play("comms", -9.0)
 	Lan.send_event({"k": "say", "fid": f.fid, "text": line})
+
+
+func on_unit_yielded(f) -> void:
+	var line := "%s yielded!" % f.fname
+	hud.feed(line, Color(0.95, 0.82, 0.25))
+	record("combat", {"event": "yield", "target": f.fname, "tag": f.tag})
+	unit_yielded.emit(f)
+	_check_end()
+
+
+func _on_wall_broken(pos: Vector3, kind: String) -> void:
+	record("combat", {"event": "wall_broken", "kind": kind, "pos": [snappedf(pos.x, 0.1), snappedf(pos.z, 0.1)]})
+	wall_broken.emit(pos)
+
+
+func emit_artifact_picked(f, artifact_id: String) -> void:
+	record("pickup", {"fighter": f.fname if f != null else "", "kind": "artifact:" + artifact_id})
+	artifact_picked.emit(f, artifact_id)
 
 
 func team_kills() -> Dictionary:
@@ -435,6 +610,11 @@ func score_line() -> String:
 func _check_end() -> void:
 	if state != "PLAYING":
 		return
+	if block_builder != null:
+		var sres: Dictionary = block_builder.evaluate_end(self)
+		if bool(sres.get("over", false)):
+			_end(str(sres.get("outcome", "win")), sres.get("team", null))
+		return
 	var tk := team_kills()
 	var best_team = null
 	var best := -1
@@ -442,7 +622,7 @@ func _check_end() -> void:
 		if int(tk[k]) > best:
 			best = int(tk[k])
 			best_team = k
-	if best >= kills_to_win:
+	if kills_to_win > 0 and best >= kills_to_win:
 		_end("win", best_team)
 	elif t >= round_s:
 		var values := tk.values()
@@ -464,6 +644,7 @@ func _end_sting(team) -> void:
 
 
 func _end(how: String, team) -> void:
+	Engine.time_scale = 1.0
 	state = "OVER"
 	outcome = how
 	var title := "Draw"
@@ -503,9 +684,22 @@ func _end(how: String, team) -> void:
 				"damage": f.damage_dealt, "accuracy": f.accuracy(), "model_share": share, "latency": lat_txt,
 				"latency_p50": lat_p50})
 	Session.last_result = {"title": title, "fighters": rows.map(func(r): return {"name": r["name"], "kills": r["kills"], "deaths": r["deaths"]})}
+	record("end", {"outcome": how, "winner": winner, "fighters": rows})
+	_rec_close()
 	_end_sting(team)
 	link.close()
-	if net == "host":
+	if brain_link != null:
+		brain_link.end_match(how, t)
+		brain_link.close()
+	if mode == "story" and bool(Session.story_session.get("active", false)):
+		Session.last_story_result = {
+			"outcome": how,
+			"match_log": _rec_path,
+			"fighters": rows,
+			"dilemma_deltas": rule_engine.dilemma_deltas if rule_engine != null else [],
+		}
+		hud.show_end(title, rows, _to_story_intermission, _to_menu, "Continue to Intermission")
+	elif net == "host":
 		var net_rows := []
 		for r in rows:
 			var nr: Dictionary = r.duplicate()
@@ -525,7 +719,17 @@ func _play_again() -> void:
 	get_tree().reload_current_scene()
 
 
+func _to_story_intermission() -> void:
+	Engine.time_scale = 1.0
+	get_tree().paused = false
+	link.close()
+	if brain_link != null:
+		brain_link.close()
+	get_tree().change_scene_to_file("res://scenes/story.tscn")
+
+
 func _to_menu() -> void:
+	Engine.time_scale = 1.0
 	get_tree().paused = false
 	link.close()
 	if net != "":
@@ -534,23 +738,66 @@ func _to_menu() -> void:
 	get_tree().change_scene_to_file("res://scenes/menu.tscn")
 
 
+func _open_commander_link() -> void:
+	var roster := []
+	for f in fighters + pending:
+		if f.brain != null and f.brain.control_mode == "commander_squad":
+			roster.append({"bot_id": f.bot_id, "type": "BOT", "max_hp": f.max_hp})
+	if roster.is_empty():
+		return
+	brain_link = BrainLink.new()
+	brain_link.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(brain_link)
+	brain_link.orders_received.connect(func(orders: Array):
+		for o in orders:
+			var bid := str(o.get("bot_id", ""))
+			for f in fighters:
+				if f.bot_id == bid and f.brain != null:
+					f.brain.apply_commander_order(o))
+	brain_link.broadcast_received.connect(func(txt: String):
+		if txt != "":
+			hud.chat("OVERSEER CORTEX", Color(1.0, 0.55, 0.25), txt))
+	brain_link.configure(args.get("brain-url", "ws://127.0.0.1:%d/v1/ws" % Session.PORT), Session.client_key(), {}, func(): return t)
+	brain_link.start()
+	var ch := int(story_blueprint.get("chapter_index", 1))
+	brain_link.start_match("story_ch%d_%d" % [ch, seed_value], clampi(ch, 1, 10), round_s,
+			human.max_hp if human != null else 100.0, roster, world.cover_points, world.contested, world.world_bounds())
+
+
 # ---------------------------------------------------------------- models
 func _open_models() -> void:
+	var ns := str(Session.story_session.get("campaign_id", "")) if mode == "story" else ""
 	var want := []
 	for f in pending:
 		if f.brain != null and f.brain.uses_model():
-			want.append({"id": str(f.fid), "profile": str(f.brain.profile.get("id", "none")), "control": f.brain.control_mode})
+			var spec := {"id": str(f.fid), "profile": str(f.brain.profile.get("id", "none")), "control": f.brain.control_mode,
+					"hybrid": f.brain.hybrid}
+			if ns != "":
+				spec["faiss_namespace"] = ns
+			want.append(spec)
 	if want.is_empty():
 		return
 	_load_started = _wall
-	hud.center(_loading_text())
+	var names := []
+	for f in pending:
+		if f.brain != null and f.brain.uses_model():
+			names.append("%s (%s)" % [f.fname, f.info])
+	hud.show_loading("WAKING AI FIGHTERS", "Loading models: " + ", ".join(names), 0.88)
+	hud.center("")
 	if args.has("offline"):
 		_on_link_lost("offline (no AI service)")
 		return
 	if not await Session.ensure_service():
 		_on_link_lost("AI service not available (%s)" % Session.service_note)
 		return
-	link.open("ws://127.0.0.1:%d/local/fighter" % Session.PORT, Session.local_key, want)
+	var dt := Time.get_datetime_dict_from_system(false)
+	var meta := {
+		"date": "%04d-%02d-%02d" % [int(dt["year"]), int(dt["month"]), int(dt["day"])],
+		"time": "%02d:%02d:%02d" % [int(dt["hour"]), int(dt["minute"]), int(dt["second"])],
+		"mode": mode, "control_type": control, "map": world.map, "kills_to_win": kills_to_win,
+		"round_s": round_s, "skill": skill, "seed": seed_value, "system": _sys_info(),
+	}
+	link.open("ws://127.0.0.1:%d/local/fighter" % Session.PORT, Session.local_key, want, meta)
 
 
 func _on_models_ready(list: Array) -> void:
@@ -590,8 +837,14 @@ func _on_model_message(m: Dictionary) -> void:
 			f.brain.on_key(m)
 		"keys_done":
 			f.brain.on_keys_done(m)
+		"cached":
+			f.brain.on_cached(m)
+		"cache_sync":
+			f.brain.on_cache_sync(m)
 		"briefed":
 			f.brain.on_briefed(m)
+		"lesson":
+			f.brain.on_lesson(m)
 
 
 func _on_link_lost(reason: String) -> void:
@@ -630,10 +883,32 @@ func _physics_process(delta: float) -> void:
 			hud.center("FIGHT!")
 			Sfx.play("go", -2.0)
 			get_tree().create_timer(0.8).timeout.connect(_clear_center_if.bind("FIGHT!"))
+			if rule_engine != null:
+				rule_engine.start()
 		return
 	if state != "PLAYING":
 		return
 	t += delta
+	if block_builder != null:
+		block_builder.step(self, delta)
+	if artifact_system != null:
+		artifact_system.step(delta)
+	if brain_link != null:
+		brain_link.poll()
+		_cmd_state_t += delta
+		if _cmd_state_t >= 0.1 and human != null:
+			_cmd_state_t = 0.0
+			_cmd_pick_t += 0.1
+			human.near_cover = near_cover(human.global_position)
+			var cmd_bots := []
+			for f in fighters:
+				if f.brain != null and f.brain.control_mode == "commander_squad":
+					cmd_bots.append(f)
+			var send_pk := _cmd_pick_t >= 2.0
+			if send_pk:
+				_cmd_pick_t = 0.0
+			brain_link.send_state(t, human, cmd_bots, world.pickup_list(), send_pk)
+			brain_link.flush_events()
 	_hurt_cue()
 	for f in fighters:
 		if f.brain == null:
@@ -644,7 +919,7 @@ func _physics_process(delta: float) -> void:
 			f.global_position = back
 			f.velocity = Vector3.ZERO
 			_dbg("out of the play area: %s moved back to %s" % [f.fname, str(back)])
-		if not f.alive and f.respawn_at >= 0.0 and t >= f.respawn_at:
+		if not f.alive and not f.no_respawn and f.respawn_at >= 0.0 and t >= f.respawn_at:
 			var p := _spawn_point(f)
 			f.respawn_at_point(p, atan2(p.x, p.z))
 			if f.net_mode == "remote":
@@ -656,9 +931,13 @@ func _physics_process(delta: float) -> void:
 		pair[0].pickup(pair[1])
 		_pickup_sound(pair[0], str(pair[1]))
 		pickups_taken[pair[1]] = int(pickups_taken.get(pair[1], 0)) + 1
+		record("pickup", {"fighter": pair[0].fname, "kind": str(pair[1])})
 		Lan.send_event({"k": "pickup", "fid": pair[0].fid, "kind": pair[1]})
 		if pair[1] in ["shield", "speed", "triple_shot"]:
 			hud.feed("%s picked up %s" % [pair[0].fname, str(pair[1]).replace("_", " ")], Color(0.85, 0.85, 1.0))
+	if t >= _rec_next_t:
+		_rec_next_t = t + REC_STEP_S
+		_rec_moves()
 	_check_end()
 
 
@@ -796,12 +1075,132 @@ func _quit() -> void:
 				tactics[h[1]] = int(tactics.get(h[1], 0)) + 1
 			row["tactics_used"] = tactics
 		out.append(row)
+	if _rec_file != null:
+		record("end", {"outcome": outcome if outcome != "" else "quit", "winner": winner, "fighters": out})
+		_rec_close()
 	print("AA_ARENA " + JSON.stringify({"net": net, "mode": mode, "t": snappedf(t, 0.1), "state": state, "outcome": outcome,
 			"winner": winner, "zone_radius": zone_radius, "feed": feed_log, "fighters": out, "pickups": pickups_taken,
-			"sounds": Sfx.played, "spawn_spots": world.spawn_spots.size(),
+			"sounds": Sfx.played, "spawn_spots": world.spawn_spots.size(), "match_log": _rec_path,
 			"link": {"state": link.state, "error": link.last_error}}))
 	link.close()
 	get_tree().quit()
+
+
+# ------------------------------------------------------------ recording
+static func _sys_info() -> Dictionary:
+	return {
+		"os": OS.get_name(),
+		"cpu": OS.get_processor_name(),
+		"cores": OS.get_processor_count(),
+		"gpu": RenderingServer.get_video_adapter_name(),
+		"godot": str(Engine.get_version_info().get("string", "")),
+		"headless": DisplayServer.get_name() == "headless",
+	}
+
+
+func _rec_open() -> void:
+	if _rec_file != null or Session.repo == "":
+		return
+	var dir_path := Session.repo.path_join("data/logs/matches")
+	DirAccess.make_dir_recursive_absolute(dir_path)
+	var files: Array = Array(DirAccess.get_files_at(dir_path)).filter(func(n): return str(n).ends_with(".jsonl"))
+	files.sort()
+	for old_f in files.slice(0, maxi(0, files.size() - REC_KEEP + 1)):
+		DirAccess.remove_absolute(dir_path.path_join(str(old_f)))
+	var dt := Time.get_datetime_dict_from_system(false)
+	var date_s := "%04d-%02d-%02d" % [int(dt["year"]), int(dt["month"]), int(dt["day"])]
+	var time_s := "%02d:%02d:%02d" % [int(dt["hour"]), int(dt["minute"]), int(dt["second"])]
+	var tag_t := "%02d-%02d-%02d" % [int(dt["hour"]), int(dt["minute"]), int(dt["second"])]
+	var net_tag := ("_" + net) if net != "" else ""
+	_rec_label = "match_%s_%s_%s_%s%s_%d" % [date_s, tag_t, mode, control, net_tag, OS.get_process_id() % 10000]
+	_rec_path = dir_path.path_join(_rec_label + ".jsonl")
+	_rec_file = FileAccess.open(_rec_path, FileAccess.WRITE)
+	if _rec_file == null:
+		return
+	var roster := []
+	for f in fighters:
+		var item := {"id": f.fid, "name": f.fname, "team": f.team, "human": f.is_human, "info": f.info}
+		if f.brain != null:
+			item.merge({
+				"profile_id": str(f.brain.profile.get("id", "none")),
+				"ai_label": str(f.brain.profile.get("label", "Built-in playbook")),
+				"ai_kind": str(f.brain.profile.get("kind", "none")),
+				"model": str(f.brain.profile.get("model", "")),
+				"control_mode": f.brain.control_mode,
+				"hybrid": f.brain.hybrid,
+				"model_ready": f.brain.model_ready,
+			})
+		roster.append(item)
+	_rec_file.store_line(JSON.stringify({
+		"rec": "meta",
+		"label": _rec_label,
+		"file": _rec_path,
+		"date": date_s,
+		"time": time_s,
+		"datetime_iso": Time.get_datetime_string_from_system(false, true),
+		"mode": mode,
+		"control_type": control,
+		"map": world.map,
+		"kills_to_win": kills_to_win,
+		"round_s": round_s,
+		"skill": skill,
+		"seed": seed_value,
+		"teams_mode": teams_mode,
+		"net": net,
+		"system": _sys_info(),
+		"fighters": roster,
+	}))
+	_rec_file.flush()
+
+
+func record(kind: String, data: Dictionary) -> void:
+	if _rec_file == null:
+		return
+	var row := {"rec": kind, "t": snappedf(t, 0.01), "wall_s": snappedf(_wall, 0.01)}
+	row.merge(data, true)
+	_rec_file.store_line(JSON.stringify(row))
+	if _wall - _rec_flush_t >= 1.0 or kind in ["meta", "end", "combat"]:
+		_rec_flush_t = _wall
+		_rec_file.flush()
+
+
+func _rec_moves() -> void:
+	if _rec_file == null:
+		return
+	var rows := []
+	for f in fighters:
+		var p: Vector3 = f.global_position
+		var v: Vector3 = f.velocity
+		var mv: Vector2 = f.ctrl.get("move", Vector2.ZERO)
+		var item := {
+			"id": f.fid, "name": f.fname, "team": f.team, "alive": f.alive,
+			"hp": int(ceil(f.hp)), "ammo": f.ammo, "reserve": f.reserve,
+			"kills": f.kills, "deaths": f.deaths, "crouching": f.crouching,
+			"pos": [snappedf(p.x, 0.02), snappedf(p.y, 0.02), snappedf(p.z, 0.02)],
+			"yaw_deg": snappedf(fposmod(-rad_to_deg(f.rotation.y), 360.0), 0.1),
+			"pitch_deg": snappedf(rad_to_deg(f.pitch), 0.1),
+			"vel": [snappedf(v.x, 0.02), snappedf(v.y, 0.02), snappedf(v.z, 0.02)],
+			"speed": snappedf(Vector2(v.x, v.z).length(), 0.02),
+			"ctrl": {
+				"move": [snappedf(mv.x, 0.02), snappedf(mv.y, 0.02)],
+				"fire": bool(f.ctrl.get("fire", false)),
+				"dash": bool(f.ctrl.get("dash", false)),
+				"jump": bool(f.ctrl.get("jump", false)),
+				"crouch": bool(f.ctrl.get("crouch", false)),
+				"parry": bool(f.ctrl.get("parry", false)),
+			},
+		}
+		if f.brain != null:
+			item["ai"] = f.brain.trace_snapshot()
+		rows.append(item)
+	record("move", {"fighters": rows})
+
+
+func _rec_close() -> void:
+	if _rec_file != null:
+		_rec_file.flush()
+		_rec_file.close()
+		_rec_file = null
 
 
 # ============================================================ multiplayer

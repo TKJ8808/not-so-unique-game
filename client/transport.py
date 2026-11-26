@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-3d79d0a8d23ab25972f1
 """WebSocket transport for the desktop client: a background thread, never blocks the game loop.
 
 The thread connects, sends hello, waits for welcome, then pumps two queues. On a drop it

@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-ced31a05861bab3fe5cc
 import numpy as np
 from typing import List, Dict, Any, Optional
 from .tactical_db import TacticalDB

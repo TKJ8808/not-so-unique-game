@@ -1,3 +1,5 @@
+// Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+// Original work of Tarun Kumar Jain. Signature: EM3-9eedaf97180c083bd8c2
 // The wilds ground: grass, worn dirt trails and patches, and rock on the steeper slopes.
 // Textures are CC0 from Poly Haven (assets/wilds/CREDITS.md). Mapped in world XZ (the hills are
 // gentle, so a top projection does not stretch), with a second grass scale and a low-frequency

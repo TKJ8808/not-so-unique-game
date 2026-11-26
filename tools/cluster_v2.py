@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-1fe2c7dc8985d1bb81f9
 """Reproducible k-means over v2 behavior features (replaces the unreproducible k=4 claim).
 
     python -m tools.cluster_v2                          # simulated players, k = 4 and 6

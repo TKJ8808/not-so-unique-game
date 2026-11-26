@@ -1,0 +1,22 @@
+sequenceDiagram
+  participant G as Godot fighter_ai.gd
+  participant S as AI service /local/fighter
+  participant K as Answer base (kNN)
+  participant M as Model
+  G->>S: hello (hybrid)
+  S-->>G: ready
+  G->>S: brief
+  S->>M: fixed prompt (KV warm-up)
+  S-->>G: briefed
+  Note over G: event or keys about to run out
+  G->>S: keys {situation, feats}
+  S->>K: shadow = predict(feats)
+  S->>M: few-shot prefix + situation (GBNF)
+  M-->>S: streamed tokens
+  S-->>G: key ... key
+  S->>K: shadow check + add
+  S-->>G: keys_done
+  Note over G: out of keys: own last move 0.4 s
+  G->>S: cache {feats}
+  S->>K: first action if type trusted
+  S-->>G: cached {head}

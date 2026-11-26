@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-c16a097b8345a0425012
 extends Node
 ## Autoload "Sfx": every sound in the game.
 ##   Sfx.ui("click")                         interface sounds (menus, HUD buttons)
@@ -43,6 +45,7 @@ var _pool2: Array[AudioStreamPlayer] = []
 var _pool3: Array[AudioStreamPlayer3D] = []
 var _amb: AudioStreamPlayer = null
 var _amb_name := ""
+var _voice_player: AudioStreamPlayer = null
 var _last := {}                   # name -> ticks: the same sound is not stacked within a few ms
 var _rng := RandomNumberGenerator.new()
 
@@ -59,9 +62,28 @@ func _ready() -> void:
 	_amb = AudioStreamPlayer.new()
 	_amb.bus = "Ambience"
 	add_child(_amb)
+	_voice_player = AudioStreamPlayer.new()
+	_voice_player.bus = "Voice_Elder"
+	add_child(_voice_player)
 	muted = "--mute" in OS.get_cmdline_user_args() or DisplayServer.get_name() == "headless"
 	AudioServer.set_bus_mute(0, muted)
+	Session.apply_audio()
 	get_tree().node_added.connect(_on_node_added)
+
+
+const BASE_DB := {"Master": 0.0, "SFX": -2.0, "World": 0.0, "UI": -6.0, "Ambience": -14.0,
+		"Voice_Elder": -2.0, "Voice_Commander": -3.0, "Voice_Vessel": -2.0}
+
+
+func set_bus_level(bus_name: String, level: float) -> void:
+	var idx := AudioServer.get_bus_index(bus_name)
+	if idx < 0:
+		return
+	var lv := clampf(level, 0.0, 1.0)
+	var mute_bus := lv <= 0.005 or (bus_name == "Master" and muted)
+	AudioServer.set_bus_mute(idx, mute_bus)
+	if not mute_bus:
+		AudioServer.set_bus_volume_db(idx, float(BASE_DB.get(bus_name, 0.0)) + linear_to_db(lv))
 
 
 func _buses() -> void:
@@ -88,6 +110,27 @@ func _buses() -> void:
 		lim.ceiling_db = -0.5
 		lim.threshold_db = -3.0
 		AudioServer.add_bus_effect(m, lim)
+	for vbus in [["Voice_Elder", -2.0], ["Voice_Commander", -3.0], ["Voice_Vessel", -2.0]]:
+		if AudioServer.get_bus_index(vbus[0]) < 0:
+			AudioServer.add_bus()
+			var vi := AudioServer.bus_count - 1
+			AudioServer.set_bus_name(vi, vbus[0])
+			AudioServer.set_bus_volume_db(vi, vbus[1])
+			AudioServer.set_bus_send(vi, "Master")
+			if vbus[0] == "Voice_Elder":
+				var erv := AudioEffectReverb.new()
+				erv.room_size = 0.72
+				erv.wet = 0.32
+				AudioServer.add_bus_effect(vi, erv)
+			elif vbus[0] == "Voice_Commander":
+				var bp := AudioEffectBandPassFilter.new()
+				bp.cutoff_hz = 1600.0
+				bp.resonance = 0.75
+				AudioServer.add_bus_effect(vi, bp)
+			elif vbus[0] == "Voice_Vessel":
+				var ps := AudioEffectPitchShift.new()
+				ps.pitch_scale = 0.92
+				AudioServer.add_bus_effect(vi, ps)
 
 
 func _stream(name: String) -> AudioStream:
@@ -127,6 +170,42 @@ func play(name: String, volume_db := 0.0, pitch_jitter := 0.04, bus := "SFX") ->
 
 func ui(name: String, volume_db := 0.0) -> void:
 	play(name, volume_db, 0.02, "UI")
+
+
+static func voice_bus_for(speaker: String) -> String:
+	var s := speaker.to_upper()
+	if s.contains("ELDER"):
+		return "Voice_Elder"
+	if s.contains("COMMANDER") or s.contains("OVERSEER"):
+		return "Voice_Commander"
+	return "Voice_Vessel"
+
+
+func play_voice_wav(path: String, speaker := "ELDER_MIND", volume_db := 0.0) -> bool:
+	if muted or path == "" or DisplayServer.get_name() == "headless":
+		return false
+	if not FileAccess.file_exists(path):
+		return false
+	var stream := AudioStreamWAV.load_from_file(path)
+	if stream == null:
+		return false
+	var bus_name := voice_bus_for(speaker)
+	if AudioServer.get_bus_index(bus_name) < 0:
+		bus_name = "Master"
+	if _voice_player == null or not is_instance_valid(_voice_player):
+		_voice_player = AudioStreamPlayer.new()
+		add_child(_voice_player)
+	_voice_player.stop()
+	_voice_player.bus = bus_name
+	_voice_player.volume_db = volume_db
+	_voice_player.stream = stream
+	_voice_player.play()
+	return true
+
+
+func stop_voice() -> void:
+	if _voice_player != null and is_instance_valid(_voice_player):
+		_voice_player.stop()
 
 
 func at(name: String, pos: Vector3, volume_db := 0.0, unit := 4.0, max_dist := 90.0, pitch_jitter := 0.05) -> void:

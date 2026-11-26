@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-7385efc5b596f17a13ac
 """Desktop client main loop.
 
 Fixed 20 Hz simulation (sim.game.DT) with rendering interpolated between steps; mouse look is

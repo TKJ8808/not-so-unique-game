@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-d542645069c6299ac3b0
 """Summarise an AI call log (data/logs/ai_calls/*.jsonl, written by server/ai_log.py): per
 fighter, how request size, prompt tokens and answer time change from the start of the match to
 the end (does the context grow? does it get slower?), plus one example request and answer.

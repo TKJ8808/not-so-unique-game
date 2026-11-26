@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-c660df3a3d8ec6ccd4ab
 extends Control
 ## The opening screen: ELDER MIND glitches into focus over the neon grid, a scan line passes, and
 ## the tagline types itself out. Then the menu. Any key or click skips it.
@@ -87,7 +89,10 @@ func _pose(t: float) -> void:
 	_tag.text = TAGLINE.substr(0, n) + (cursor if n > 0 and not _still else "")
 	var lines := ["> neural core .......... online", "> tactics engine ....... loaded", "> opponents ............ learning"]
 	var shown := int(clampf((t - 0.3) / 0.5, 0.0, 3.0))
-	_boot.text = "\n".join(lines.slice(0, shown)) if not _still else ""
+	if t >= 3.3 and not _still:
+		_boot.text = "\n".join(lines) + "\n> entering sanctuary ... calibrating AI"
+	else:
+		_boot.text = "\n".join(lines.slice(0, shown)) if not _still else ""
 	_scan.position.y = fmod(t * 520.0, maxf(size.y, 1.0))
 	_scan.visible = not _still
 
@@ -105,9 +110,12 @@ func _process(delta: float) -> void:
 		return
 	_t += delta
 	_pose(_t)
-	if _t > 3.6:
-		modulate.a = 1.0 - smoothstep(3.6, 4.2, _t)
-	if _t > 4.2:
+	if _t > 3.4:
+		var fade := 1.0 - smoothstep(3.4, 3.9, _t)
+		_logo.modulate.a *= fade
+		_tag.modulate.a = fade
+		_line.modulate.a = fade
+	if _t > 3.95:
 		_go()
 
 

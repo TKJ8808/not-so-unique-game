@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-1174258864be051b43a0
 """Shared decision logic used by the simulator, the server and the clients.
 
 Coordinates inside the brain are game units with y up and the ground plane on

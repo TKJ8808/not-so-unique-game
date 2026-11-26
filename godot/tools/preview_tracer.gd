@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-5b3b50ee11899ceb20f6
 extends SceneTree
 ## Renders what a scoped shot looks like: the 4x scope camera, the scope overlay, and tracers fired
 ## the way fighter.gd fires them through the scope (from SCOPE_TRACER_FROM in camera space). Glow is

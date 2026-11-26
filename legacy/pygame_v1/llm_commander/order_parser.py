@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-94daa680969b0022f179
 import json
 import re
 from dataclasses import dataclass, field

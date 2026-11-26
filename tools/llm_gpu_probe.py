@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-b631024d4950e9d4b190
 """Check that the model produces sensible text on GPU / CPU with different llama.cpp options.
 
     python -m tools.llm_gpu_probe                 # all variants, each in its own process

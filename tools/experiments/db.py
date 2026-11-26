@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-85b7b7b9b12a6ccf175c
 """SQLite results database (data/experiments.db). All writes use parameterized SQL."""
 from __future__ import annotations
 

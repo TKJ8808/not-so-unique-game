@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-5d1b1767a0c34b6535f9
 """Consent screen text and the consent / delete-data calls (role "web").
 
 The same text is used by the browser build. Keep it in line with what the server stores

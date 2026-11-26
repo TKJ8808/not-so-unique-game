@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-81f026094b824149c7db
 """Print per-cell progress and interim match flow for every experiment stage.
 
     python -m tools.stage_status            # all stages

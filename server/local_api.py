@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-4ca3c0adaf1f0156de0f
 """Local-only AI endpoints for the Godot game on this PC (godot/), mirroring the Pygame menu.
 
     GET  /local/ais                 every AI found right now (playbook, GGUF files, local servers, cloud profiles)
@@ -178,3 +180,28 @@ def catalog_delete(body: CatalogIn) -> dict:
     except (RuntimeError, OSError) as exc:
         raise HTTPException(409, str(exc)[:240])
     return {"ok": True}
+
+
+@router.get("/hardware")
+def hardware() -> dict:
+    from client import model_catalog as mc
+    return {"system": mc.system(), "profile": mc.hardware_profile()}
+
+
+@router.post("/hardware/tune")
+def hardware_tune() -> dict:
+    from client import model_catalog as mc
+    try:
+        prof = mc.autotune(run_bench=True)
+        return {"ok": True, "system": mc.system(), "profile": prof}
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(500, f"hardware tune failed: {exc}"[:240])
+
+
+@router.post("/catalog/install-runner")
+def install_runner() -> dict:
+    from client import model_catalog as mc
+    try:
+        return mc.install_llama_server()
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(502, f"could not install GPU runner: {exc}"[:240])

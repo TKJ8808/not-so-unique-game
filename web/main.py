@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-6e4b7ec16601ac2f1ca6
 """Browser entry point (pygbag). Built by `python -m tools.build_web`; see docs/deployment.md.
 
 Runs the same client as the desktop (client/app.py) with the software renderer, the page's

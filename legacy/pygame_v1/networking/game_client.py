@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-c645a9c32d2f906e705b
 """Game Client with prediction."""
 import socket
 import threading

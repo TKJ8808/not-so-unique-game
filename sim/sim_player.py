@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-b669cc7e59bbfa957064
 """Headless player built on the game's Player class.
 
 `apply_input` mirrors `Player.input` (player.py) but takes a PlayerInput

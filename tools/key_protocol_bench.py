@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-9762fccc0274006ea09c
 """Compare key-mode protocols on real match situations (from data/logs/ai_calls).
 
 The game's key pilot (client/key_pilot.py) sends a plain-English situation and gets spaced keys

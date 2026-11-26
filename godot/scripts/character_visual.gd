@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-7630fb7742de20e7cf74
 extends Node3D
 ## How a fighter or bot looks. With Mixamo files in res://assets/characters/<name>/ it shows the
 ## rigged character and plays its animations; without them it draws a simple soldier made of

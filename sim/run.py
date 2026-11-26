@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-ac3dd4aa45b9f0ddc22f
 """Run one simulated match and print a summary.
 
     python -m sim.run --seconds 180 --seed 1

@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-77966ed6fa30ed8b502b
 extends "res://scripts/arena_hud.gd"
 ## Commander mode's screen. It is the fighter matches' screen (arena_hud.gd) with the same vitals,
 ## ammo, clock bar, crosshair, chat and modals, so every mode and map looks the same. On top of that:
@@ -111,14 +113,15 @@ func show_pause(on: bool, resume: Callable, menu: Callable) -> void:
 		_pause = null
 	if not on:
 		return
-	_pause = _modal(440)
+	_pause = _modal(460)
 	var v: VBoxContainer = _pause.get_child(0)
-	v.add_child(UI.caption("ELDER MIND  //  COMMANDER LINK HELD", UI.ACCENT, 11))
+	v.add_child(UI.caption("ELDER MIND  //  COMMANDER LINK HELD", UI.GOLD, 11))
 	v.add_child(UI.heading("Paused", 32, UI.TEXT))
 	v.add_child(UI.label("Level %d of %d. The squad waits until you resume; leaving ends this match." % [level,
 			max_level], 14, UI.MUTED))
 	v.add_child(UI.primary(UI.button("Resume", resume, 0, 50)))
-	v.add_child(UI.button("Back to menu", menu, 0, 50))
+	v.add_child(UI.button("Settings", _open_pause_settings.bind(resume, menu), 0, 48))
+	v.add_child(UI.button("Back to menu", menu, 0, 48))
 
 
 func show_round_end(title: String, body: String, next_label: String, won: bool, next: Callable, menu: Callable) -> void:

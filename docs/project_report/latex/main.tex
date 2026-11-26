@@ -1,0 +1,35 @@
+% Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+% Original work of Tarun Kumar Jain. Signature: EM3-96e65c7aed1d0f0459df
+% Elder Mind capstone report (VIT-AP thesis format): main file (XeLaTeX).
+
+\documentclass[12pt,letterpaper,oneside]{report}
+\input{preamble}
+\input{config}
+
+\begin{document}
+\bstctlcite{IEEEexample:BSTcontrol}
+\pagestyle{plain}
+
+% ---------------------------------------------------------------- front pages
+\input{frontmatter/title}
+\bodylayout
+\input{frontmatter/certificate}
+\input{frontmatter/acknowledgement}
+\input{frontmatter/abstract}
+\input{frontmatter/contents}
+
+% ---------------------------------------------------------------- chapters
+\clearpage
+\input{chapters/01-introduction}
+\input{chapters/02-system}
+\input{chapters/03-cost-analysis}
+\input{chapters/04-results}
+\input{chapters/05-conclusion}
+\input{chapters/06-appendix}
+
+% ---------------------------------------------------------------- references and biodata
+\bibliographystyle{IEEEtran}
+\bibliography{IEEEcontrol,references}
+\input{backmatter/biodata}
+
+\end{document}

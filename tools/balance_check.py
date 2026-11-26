@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-c3889497583c77746a86
 """Quick balance check: each fixed plan vs each archetype, a few seeds each.
 
     python -m tools.balance_check --seeds 3

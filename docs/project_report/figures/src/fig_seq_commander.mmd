@@ -1,0 +1,24 @@
+sequenceDiagram
+  participant G as Godot main.gd
+  participant S as AI service Session
+  participant B as MatchBrain + LinUCB
+  participant Q as LLM scheduler
+  participant M as Model
+  G->>S: hello (protocol 1)
+  S-->>G: welcome
+  G->>S: match_start
+  S-->>G: match_ack
+  loop every 0.1 s / 0.25 s
+    G->>S: state / events
+  end
+  Note over S,B: window end (20 s): features, z-score, context x (29)
+  B->>B: reward = band(advantage); update A, b
+  B->>B: plan = softmax(UCB / tau)
+  S-->>G: plan + template orders
+  S->>Q: latest-only request (8 s)
+  Q->>M: prompt + per-request grammar
+  M-->>Q: orders + broadcast
+  Q-->>S: validated assignment
+  S-->>G: orders (llm), broadcast
+  G->>S: match_end
+  S-->>G: match_summary

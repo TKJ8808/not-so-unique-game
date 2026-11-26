@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-23660db97bba2d5d9cb2
 """2D overlay for the fighter arena (duel, free-for-all, teams, AI vs AI).
 
 Reads everything from the ArenaApp passed to draw(): the match, the fighters' colours, the

@@ -1,0 +1,23 @@
+flowchart LR
+  subgraph PC[Player's PC: Godot 4.7]
+    Scenes --> BL[brain_link.gd]
+    Scenes --> FL[fighter_link.gd]
+    Scenes --> LAN[lan.gd]
+  end
+  subgraph SVC[AI service FastAPI 127.0.0.1:8000]
+    V1[/v1 public/] --> SB[Session + MatchBrain: features, archetypes, LinUCB, reward]
+    LOC[/local loopback/] --> LLM[LLM layer: scheduler, commander, pilots]
+    SB --> LLM
+    LLM --> AB[Answer bases kNN]
+    SB --> DB[(brain.db SQLite)]
+    SB --> PS[(policy store npz+json)]
+    SEC[Security: token bucket, HMAC, loopback]
+  end
+  BL <-->|WS /v1/ws protocol v1| V1
+  FL <-->|WS /local/fighter| LOC
+  LLM <--> GGUF[llama.cpp Qwen2.5]
+  LLM <--> SRV[Ollama / LM Studio / vLLM]
+  LLM <-->|HTTPS player's key| CLOUD[Gemini, OpenRouter]
+  LAN <-->|WebSocket| RELAY[Colyseus relay :2567]
+  RELAY <--> HOST[Host PC authoritative 20 Hz]
+  RELAY <--> PEERS[Other players]

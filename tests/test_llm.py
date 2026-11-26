@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-eba9761253c139c766e3
 import json
 import threading
 import time
@@ -115,3 +117,26 @@ def test_scheduler_repairs_once():
     assert ev.wait(3.0)
     assert got[0][2] is True and sch.stats["repaired"] == 1
     sch.close()
+
+
+def test_post_round_coaching_and_prompt_injection():
+    from types import SimpleNamespace
+    from brain.llm.commander import coach_prompt, parse_coach_lesson
+    from server.session import _run_post_match_coach
+
+    sys_p, usr_p, schema = coach_prompt({"outcome": "loss", "round_s": 90})
+    assert "lesson" in schema["required"] and "outcome=loss" in usr_p
+    assert parse_coach_lesson('{"lesson": "Use cover before pushing mid."}') == "Use cover before pushing mid."
+    assert parse_coach_lesson("Flank earlier\nwhen outnumbered.") == "Flank earlier when outnumbered."
+
+    ctx = _ctx()
+    ctx.coach_lessons = ["Use cover before pushing mid."]
+    prompt = build_prompt(ctx)
+    assert "COACH LESSONS" in prompt and "Use cover before pushing mid." in prompt
+
+    hub = SimpleNamespace(session_lessons={})
+    pushed = []
+    eng = StubEngine(reply=lambda p: '{"lesson": "Pressure from two angles."}')
+    _run_post_match_coach(hub, "player1", eng, {"outcome": "loss", "windows": 4}, pushed.extend)
+    assert hub.session_lessons["player1"] == ["Pressure from two angles."]
+    assert pushed == [{"type": "coach_note", "lesson": "Pressure from two angles.", "outcome": "loss"}]

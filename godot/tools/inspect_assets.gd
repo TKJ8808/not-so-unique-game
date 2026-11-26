@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-2e85e65bc1bc6cc82333
 extends SceneTree
 ## Lists what each imported model file contains: meshes, skeleton, animations, size.
 ##   godot --headless --path godot --script res://tools/inspect_assets.gd -- file1.fbx file2.fbx ...

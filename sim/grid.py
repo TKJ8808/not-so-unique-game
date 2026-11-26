@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-a1090696d6f132f0e4b5
 """Grid index over an Arena for fast collision, line of sight and pathfinding.
 
 The arena's walls, logs and platforms are all aligned to `arena.grid`, so

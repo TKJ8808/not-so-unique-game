@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-5de80af48f7d8f786b2c
 """Player input abstraction shared by the simulator and (later) the desktop client."""
 from __future__ import annotations
 

@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-d70136ad599ae26bc9ee
 from enum import Enum
 from typing import Dict, Any
 

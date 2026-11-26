@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-a41962261cf7c39c0249
 """Inspect the fixed-plan sweep: match advantage, combat volume and outcomes per plan.
 
     python -m tools.inspect_fixed

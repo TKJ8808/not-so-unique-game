@@ -1,0 +1,8 @@
+stateDiagram-v2
+  [*] --> Live
+  Live --> Glide: out of keys
+  Glide --> Cached: 0.4 s, type trusted
+  Glide --> Idle: 1 s, nothing trusted
+  Cached --> Live: live key arrives
+  Glide --> Live: live key arrives
+  Idle --> Live: live key arrives

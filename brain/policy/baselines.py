@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-e827fbfb4e783199c889
 """Baseline policies for comparison with LinUCB."""
 from __future__ import annotations
 

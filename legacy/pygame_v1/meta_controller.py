@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-90a6965ccaa7c1376115
 import random
 import math
 from settings import STRATEGIES

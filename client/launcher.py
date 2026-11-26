@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-91b21c233afef221dd9b
 """Main menu: choose a mode and the AIs you play against, then play.
 
 Any AI works: a GGUF model file on this PC (models/ or LM Studio, GPT4All, Jan and Hugging Face

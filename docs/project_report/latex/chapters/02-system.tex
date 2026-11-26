@@ -1,0 +1,829 @@
+% Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+% Original work of Tarun Kumar Jain. Signature: EM3-6249739d4c4c25c60fcc
+% Generated from tools/report/content_*.py by tools/report/thesis_export.py.
+
+\chapter{Elder Mind: Adaptive Game AI with LLM Fighters}\label{toc:14}\label{ch:system}
+
+This chapter describes Elder Mind as built: the proposed system and its requirements, the working methodology
+of the commander and the fighters, the standards used, and the software and hardware details.
+
+\section{Proposed System}\label{toc:15}
+
+\phantomsection\label{sec:4.1}
+Elder Mind has three processes (Figure~\ref{fig:arch}). The \textbf{Godot client} renders the game, simulates
+physics at 60 ticks per second, moves every fighter and bot, and builds the situation reports the AIs read.
+The \textbf{AI service} is a FastAPI application served by uvicorn on 127.0.0.1:8000~\cite{fastapi}. Its
+public \code{/\allowbreak{}v1} routes carry the Commander protocol over a WebSocket~\cite{rfc6455}. Its
+\code{/\allowbreak{}local} routes accept only direct loopback connections and run the players' chosen models
+for the fighters. The \textbf{Colyseus relay} forwards messages between LAN players~\cite{colyseus}. The host
+PC simulates the match; the other PCs move their own fighters and send their position, aim and shots.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=1.00\linewidth]{figures/diagrams/fig_architecture.pdf}
+\caption[System architecture]{System architecture}\label{fig:arch}
+\end{figure}
+
+This split keeps the game responsive whatever the AI does. The client never waits for an answer: plans, orders
+and keys are applied when they arrive, and every mode has a defined behaviour while waiting. It also keeps API
+keys out of the game. Keys are stored in the operating system's credential store by the AI service and are
+used only for the player's own requests.
+
+\subsection{Stakeholders}\label{toc:16}
+
+\phantomsection\label{sec:3.1}
+\begin{itemize}
+  \item \textbf{Player:} plays the modes, chooses AIs, and can refuse or withdraw consent.
+  \item \textbf{Host player:} runs a LAN match on their PC for others.
+  \item \textbf{AI model provider:} a local model file, a local server, or a cloud API used with the player's
+    own key.
+  \item \textbf{Researcher or administrator:} runs the AI service, the simulations and the dashboard.
+\end{itemize}
+
+\subsection{Functional Requirements}\label{toc:17}
+
+\phantomsection\label{sec:3.2}
+\begin{table}[H]
+\centering
+\caption[Functional requirements]{Functional requirements}\label{tab:fr}
+\footnotesize\setstretch{1.0}
+\begin{tabularx}{\linewidth}{|>{\RaggedRight\arraybackslash\hsize=0.238\hsize}X|>{\RaggedRight\arraybackslash\hsize=1.714\hsize}X|>{\RaggedRight\arraybackslash\hsize=1.048\hsize}X|}
+\hline
+\textbf{ID} & \textbf{Requirement} & \textbf{Implemented in} \\ \hline
+FR1 & Offer five modes: Duel, Commander (10-level campaign), Free-for-all, Teams, Watch AI vs AI. & \code{godot/\allowbreak{}scripts/\allowbreak{}menu.\allowbreak{}gd}, \code{main.\allowbreak{}gd}, \code{arena.\allowbreak{}gd} \\ \hline
+FR2 & Offer two maps (City streets, Open hills) with navigation meshes and cover points. & \code{world.\allowbreak{}gd}, \code{city\_\allowbreak{}builder.\allowbreak{}gd} \\ \hline
+FR3 & Let any AI play: playbook, local GGUF model, local server, or cloud model with the player's key. & \code{client/\allowbreak{}ai\_\allowbreak{}profiles.\allowbreak{}py}, \code{server/\allowbreak{}local\_\allowbreak{}api.\allowbreak{}py} \\ \hline
+FR4 & Stream telemetry and compute 22 behaviour features per 20~s window. & \code{brain/\allowbreak{}features.\allowbreak{}py} \\ \hline
+FR5 & Select one of 8 counter plans per window with a learning policy and log its propensity. & \code{brain/\allowbreak{}policy/\allowbreak{}linucb.\allowbreak{}py}, \code{brain/\allowbreak{}match\_\allowbreak{}brain.\allowbreak{}py} \\ \hline
+FR6 & Have an LLM write one valid order per living bot within the chosen plan. & \code{brain/\allowbreak{}llm/\allowbreak{}commander.\allowbreak{}py}, \code{scheduler.\allowbreak{}py} \\ \hline
+FR7 & Let an LLM play a fighter by tactics or by key presses (streamed); offer a Hybrid mode. & \code{client/\allowbreak{}pilot.\allowbreak{}py}, \code{client/\allowbreak{}key\_\allowbreak{}pilot.\allowbreak{}py}, \code{fighter\_\allowbreak{}ai.\allowbreak{}gd} \\ \hline
+FR8 & Host and join LAN matches with AIs on either side. & \code{lan.\allowbreak{}gd}, \code{server/\allowbreak{}colyseus/\allowbreak{}index.\allowbreak{}js} \\ \hline
+FR9 & Record consent; let a player delete their stored data. & \code{server/\allowbreak{}app.\allowbreak{}py} \code{/\allowbreak{}v1/\allowbreak{}consent}, \code{/\allowbreak{}v1/\allowbreak{}data/\allowbreak{}delete} \\ \hline
+FR10 & Provide a model catalog with checksum-verified downloads, and a Test button for each AI. & \code{client/\allowbreak{}model\_\allowbreak{}catalog.\allowbreak{}py}, \code{/\allowbreak{}local/\allowbreak{}catalog} \\ \hline
+FR11 & Run headless simulations and experiments that generate reports and charts. & \code{sim/}, \code{tools/\allowbreak{}experiments/} \\ \hline
+FR12 & Mark every source file with the author's verifiable signature. & \code{tools/\allowbreak{}authorship.\allowbreak{}py} \\ \hline
+\end{tabularx}
+\end{table}
+
+\subsection{Non-Functional Requirements}\label{toc:18}
+
+\phantomsection\label{sec:3.3}
+\begin{table}[H]
+\centering
+\caption[Non-functional requirements and how they are checked]{Non-functional requirements and how they are checked}\label{tab:nfr}
+\footnotesize\setstretch{1.0}
+\begin{tabularx}{\linewidth}{|>{\RaggedRight\arraybackslash\hsize=0.619\hsize}X|>{\RaggedRight\arraybackslash\hsize=1.381\hsize}X|>{\RaggedRight\arraybackslash\hsize=1.000\hsize}X|}
+\hline
+\textbf{ID} & \textbf{Requirement} & \textbf{Measure / check} \\ \hline
+NFR1 Performance & Game at 60 physics ticks per second; Commander plan per 20~s window; fighter first key well under 1~s locally. & Measured first key 0.10~s (Qwen2.5-1.5B, Section~\ref{sec:7.5}) \\ \hline
+NFR2 Validity & Every LLM output can be executed or is safely rejected. & Roster grammar 60/60 (Section~\ref{sec:7.4}) \\ \hline
+NFR3 Availability & The game stays playable with no AI service or a failing model. & Offline mode; fallbacks tested \\ \hline
+NFR4 Security & Loopback-only local routes; rate limits; no secrets in code or logs. & Tests in \code{tests/\allowbreak{}test\_\allowbreak{}server.\allowbreak{}py}, \code{test\_\allowbreak{}local\_\allowbreak{}api.\allowbreak{}py} \\ \hline
+NFR5 Privacy & Consent before any data is stored; anonymous IDs; hashed IPs; deletion. & Consent endpoint, deletion endpoint \\ \hline
+NFR6 Fairness & AI not superhuman: reaction floor, human-like aim error, fair perception. & Hybrid mode (Section~\ref{sec:5.7}) \\ \hline
+NFR7 Reproducibility & Experiments are seeded; every number in a report is regenerated from stored runs. & \code{tools/\allowbreak{}experiments/\allowbreak{}report.\allowbreak{}py}, \code{arch\_\allowbreak{}report.\allowbreak{}py} \\ \hline
+NFR8 Maintainability & Tested modules; compile check for all Godot scripts. & 118 Python tests pass (1 opt-in test skipped); COMPILE\_\allowbreak{}OK \\ \hline
+NFR9 Portability & Windows desktop; Godot 4.7; Python 3.11; Node 20 or later. & Section~\ref{sec:3.4} \\ \hline
+\end{tabularx}
+\end{table}
+
+\subsection{Use Cases}\label{toc:19}
+
+\phantomsection\label{sec:3.5}
+Figure~\ref{fig:usecases} shows the actors and use cases. Table~\ref{tab:uc} describes the three main use
+cases.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.95\linewidth]{figures/diagrams/fig_use_cases.pdf}
+\caption[Use-case diagram of Elder Mind]{Use-case diagram of Elder Mind}\label{fig:usecases}
+\end{figure}
+
+\begin{table}[!htbp]
+\centering
+\caption[Main use cases]{Main use cases}\label{tab:uc}
+\footnotesize\setstretch{1.0}
+\begin{tabularx}{\linewidth}{|>{\RaggedRight\arraybackslash\hsize=0.825\hsize}X|>{\RaggedRight\arraybackslash\hsize=0.571\hsize}X|>{\RaggedRight\arraybackslash\hsize=1.460\hsize}X|>{\RaggedRight\arraybackslash\hsize=1.143\hsize}X|}
+\hline
+\textbf{Use case} & \textbf{Actor} & \textbf{Main flow} & \textbf{Alternative flows} \\ \hline
+UC1 Play the Commander campaign & Player & Menu, then Commander. The game sends match\_\allowbreak{}start; each 20~s the service returns a plan and orders; at round end the report offers the next level. & AI service offline: bots attack on their own and the HUD says so. Loss: Play again or Back to menu. \\ \hline
+UC2 Duel an LLM fighter & Player, AI model & Menu, then Duel; pick an AI and a control mode (Calls tactics, Presses every key, Hybrid); the model streams keys; the HUD shows its latency. & Model fails or is rate-limited: error on the card; back-off; Hybrid uses cached first actions. \\ \hline
+UC3 Host a LAN fight & Host player, players & Host a fight; others discover it by UDP or type the address; the host simulates and sends snapshots at 20~Hz. & Firewall blocks discovery: join by address. Relay not installed: run \code{npm install} in \code{server/\allowbreak{}colyseus} once. \\ \hline
+\end{tabularx}
+\end{table}
+
+\subsection{Component Design of the Client}\label{toc:20}
+
+\phantomsection\label{sec:4.2}
+Figure~\ref{fig:components} shows the main Godot scripts. Three autoloads (\code{session.\allowbreak{}gd},
+\code{lan.\allowbreak{}gd}, \code{sfx.\allowbreak{}gd}) live for the whole run. The scene flow is
+\code{intro.\allowbreak{}tscn}, then \code{menu.\allowbreak{}tscn}, then either \code{main.\allowbreak{}tscn}
+(Commander) or \code{arena.\allowbreak{}tscn} (Duel, Free-for-all, Teams, Watch).
+\code{fighter.\allowbreak{}gd} is the shared body: movement, rifle, dash, parry, crouch and power-ups. The
+same body is driven either by a human through Godot's input actions or by
+\code{fighter\_\allowbreak{}ai.\allowbreak{}gd}, so an AI fighter has exactly the player's abilities.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=1.00\linewidth]{figures/diagrams/fig_components.pdf}
+\caption[Component view of the Godot client]{Component view of the Godot client}\label{fig:components}
+\end{figure}
+
+\subsection{Data Design}\label{toc:21}
+
+\phantomsection\label{sec:4.3}
+The AI service stores data in SQLite with write-ahead logging
+(\code{data/\allowbreak{}brain.\allowbreak{}db}). Every statement is parameterised. Figure~\ref{fig:er} shows
+the five tables, and Section~\ref{app:C} lists every column. A \emph{window} row is the unit of learning. It
+holds the context vector, the chosen plan and its propensity, all plan probabilities, the advantage and the
+reward, so that any later policy can be evaluated offline (Section~\ref{sec:4.6.5}). The learned policy is
+stored separately as versioned NumPy snapshots (\code{v00001.\allowbreak{}npz} plus \code{.\allowbreak{}json},
+one per match end, the latest few kept), written atomically by writing a temporary file and renaming it.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.95\linewidth]{figures/diagrams/fig_er.pdf}
+\caption[Entity-relationship diagram of brain.db]{Entity-relationship diagram of brain.db}\label{fig:er}
+\end{figure}
+
+\subsection{Protocol Design}\label{toc:22}
+
+\phantomsection\label{sec:4.4}
+Table~\ref{tab:protov1} lists the Commander protocol (version 1), and Table~\ref{tab:protofighter} the local
+fighter socket. All messages are JSON objects with a \code{type} field. Rates are chosen so that a 20~s window
+holds enough data for stable features without flooding the socket.
+
+\begin{table}[!htbp]
+\centering
+\caption[Commander protocol v1 over WS /v1/ws]{Commander protocol v1 over WS /v1/ws}\label{tab:protov1}
+\footnotesize\setstretch{1.0}
+\begin{tabularx}{\linewidth}{|>{\RaggedRight\arraybackslash\hsize=0.571\hsize}X|>{\RaggedRight\arraybackslash\hsize=0.524\hsize}X|>{\RaggedRight\arraybackslash\hsize=1.905\hsize}X|}
+\hline
+\textbf{Direction} & \textbf{Message} & \textbf{Content and rate} \\ \hline
+client to server & hello & protocol 1, role desktop, client API key; optional player model key \\ \hline
+server to client & welcome & session accepted \\ \hline
+client to server & match\_\allowbreak{}start & level 1--10, cover points (at most 4,000), contested zones (at most 64), bot roster \\ \hline
+server to client & match\_\allowbreak{}ack & match id \\ \hline
+client to server & state & player and bot positions, health and velocity, 10~Hz \\ \hline
+client to server & events & input categories, shots, hits and damage, every 0.25~s (buffer of 400) \\ \hline
+server to client & plan & plan id, roles, propensity, policy version; once per 20~s window \\ \hline
+server to client & orders & per bot: action, role, target position, hold, engage range, TTL; source template or llm \\ \hline
+server to client & broadcast & a short in-character line from the commander \\ \hline
+client to server & order\_\allowbreak{}result & navigation status per order (SUCCESS, ALREADY\_\allowbreak{}AT\_\allowbreak{}GOAL, failure) \\ \hline
+client to server & match\_\allowbreak{}end & outcome \\ \hline
+server to client & match\_\allowbreak{}summary & windows, windows used for the update, policy version \\ \hline
+server to client & error & reason; more than 50 invalid messages closes the socket with code 1008 \\ \hline
+\end{tabularx}
+\tablesource{Source: \code{brain/\allowbreak{}protocol.\allowbreak{}py}, \code{server/\allowbreak{}session.\allowbreak{}py}}
+\end{table}
+
+\begin{table}[!htbp]
+\centering
+\caption[Local fighter socket WS /local/fighter (loopback and admin key only)]{Local fighter socket WS /local/fighter (loopback and admin key only)}\label{tab:protofighter}
+\footnotesize\setstretch{1.0}
+\begin{tabularx}{\linewidth}{|>{\RaggedRight\arraybackslash\hsize=1.048\hsize}X|>{\RaggedRight\arraybackslash\hsize=1.143\hsize}X|>{\RaggedRight\arraybackslash\hsize=0.810\hsize}X|}
+\hline
+\textbf{Message (client to server)} & \textbf{Reply (server to client)} & \textbf{Purpose} \\ \hline
+hello \{key, fighters[id, profile, control, hybrid]\} & ready \{fighters[id, ok, error, engine]\} & load one engine per AI profile \\ \hline
+think \{id, report\} & tactic \{tactic, reason, say, latency\_\allowbreak{}s\} & tactics mode: one of 7 tactics \\ \hline
+keys \{id, situation, feats?\} & key \{answer, key, chord\} ... keys\_\allowbreak{}done \{n, first\_\allowbreak{}s, total\_\allowbreak{}s\} & key mode: presses streamed as they are parsed \\ \hline
+cache \{id, feats\} & cached \{head\} & Hybrid: a trusted first action from the answer base \\ \hline
+brief \{id\} & briefed \{s\} & warm the fixed prompt prefix before the match \\ \hline
+cancel \{id\} & (none) & stop a stale answer \\ \hline
+(any) & fail \{id, error\} & the model failed; the game keeps playing \\ \hline
+\end{tabularx}
+\tablesource{Source: \code{server/\allowbreak{}local\_\allowbreak{}fighters.\allowbreak{}py}}
+\end{table}
+
+\section{Working Methodology}\label{toc:23}
+
+\phantomsection\label{sec:4.5}
+Figure~\ref{fig:dfd} traces one decision. Telemetry becomes features; features become the context; the context
+selects a plan; the plan becomes orders; the fight that follows produces the reward; and the reward updates
+the policy. The archetype label is computed in parallel. It is used only for explanation and the LLM prompt,
+never as an input to the policy.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=1.00\linewidth]{figures/diagrams/fig_dfd.pdf}
+\caption[Level-1 data flow of the Commander]{Level-1 data flow of the Commander}\label{fig:dfd}
+\end{figure}
+
+\phantomsection\label{sec:4.6}
+\subsection{Behaviour Features}\label{toc:24}
+
+\phantomsection\label{sec:4.6.1}
+Each window yields 22 raw features: movement, aim, input rhythm, engagement and survival. They are listed in
+Table~\ref{tab:features}. Each is normalised with statistics from the simulator (Equation~\eqref{eq:z}).
+Missing values become 0, and the behaviour part is smoothed across windows (Equation~\eqref{eq:ema}).
+
+\begin{table}[!htbp]
+\centering
+\caption[The 22 behaviour features]{The 22 behaviour features (brain/features.py)}\label{tab:features}
+\footnotesize\setstretch{1.0}
+\begin{tabularx}{\linewidth}{|>{\RaggedRight\arraybackslash\hsize=0.413\hsize}X|>{\RaggedRight\arraybackslash\hsize=1.587\hsize}X|}
+\hline
+\textbf{Group} & \textbf{Features} \\ \hline
+Movement & move\_\allowbreak{}fraction, speed\_\allowbreak{}norm (by 12~m/s), heading\_\allowbreak{}change\_\allowbreak{}rate, strafe\_\allowbreak{}ratio, jump\_\allowbreak{}rate, dash\_\allowbreak{}rate, stationary\_\allowbreak{}streak \\ \hline
+Aim and fire & accuracy = (hits + 0.9) / (shots + 3), fire\_\allowbreak{}rate, reaction\_\allowbreak{}time \\ \hline
+Input rhythm & apm, iki\_\allowbreak{}mean, iki\_\allowbreak{}cv, burstiness (key intervals under 80~ms), input\_\allowbreak{}entropy (divided by log2 11), off\_\allowbreak{}task\_\allowbreak{}rate \\ \hline
+Engagement & engagement\_\allowbreak{}distance (divided by 90~m), approach\_\allowbreak{}rate, retreat\_\allowbreak{}after\_\allowbreak{}damage, cover\_\allowbreak{}proximity \\ \hline
+Resources & pickup\_\allowbreak{}rate, hp\_\allowbreak{}mean \\ \hline
+\end{tabularx}
+\end{table}
+
+\begin{equation}
+  z_j=\mathrm{clip}\left(\frac{f_j-\mu_j}{\sigma_j},\,-3,\,3\right),\qquad z_j=0\ \mathrm{if}\ f_j\ \mathrm{is\ missing}
+  \label{eq:z}
+\end{equation}
+
+\begin{equation}
+  \bar{z}_t=\alpha\,z_t+(1-\alpha)\,\bar{z}_{t-1},\qquad \alpha=0.5
+  \label{eq:ema}
+\end{equation}
+
+The context adds six battle values \emph{c}: the fraction of bots alive, the mean bot health, the player's
+health, the fraction of time elapsed, the normalised level $\min(1,\,L/3)$, and an EMA of past advantage with
+weights 0.7/0.3. A constant 1 is appended as a bias term (Equation~\eqref{eq:x}).
+
+\begin{equation}
+  \mathbf{x}=[\,\bar{\mathbf{z}}\,;\,\mathbf{c}\,;\,1\,]\in\mathbb{R}^{22+6+1=29}
+  \label{eq:x}
+\end{equation}
+
+\subsection{Archetype Labelling}\label{toc:25}
+
+\phantomsection\label{sec:4.6.2}
+Six archetypes describe typical play: RUSHER, CAMPER, FLANKER, LONG\_\allowbreak{}RANGE, PANICKER and
+METHODICAL. Each has a prototype vector. The label distribution is a softmax over weighted squared distances
+to the prototypes (Equation~\eqref{eq:arch}), with temperature 4. A \emph{pressure} score, a sigmoid of the
+mean of burstiness, off-task rate and iki\_\allowbreak{}cv, scales the bots' aim noise by (0.5 + pressure).
+
+\begin{equation}
+  P(k\mid\bar{\mathbf{z}})=\frac{\exp(-D_k/\tau)}{\sum_{m}\exp(-D_m/\tau)},\qquad D_k=\sum_j w_j\,(\bar{z}_j-\mu_{kj})^2,\ \tau=4
+  \label{eq:arch}
+\end{equation}
+
+\subsection{LinUCB with Priors, Discounting and Softmax Selection}\label{toc:26}
+
+\phantomsection\label{sec:4.6.3}
+The Commander uses disjoint LinUCB~\cite{li2010} with $K=8$ arms (Table~\ref{tab:plans}) and $d=29$. Each arm
+keeps a matrix and a vector initialised from designer priors (Equation~\eqref{eq:init}). The prior sets the
+bias weight to 0.5 and adds $0.3\,\mathbf{p}/\lVert\mathbf{p}\rVert^{2}$ for the archetype that the designer
+table maps to that plan. The score is the linear estimate plus a confidence width (Equation~\eqref{eq:ucb}).
+The plan is drawn from a softmax over the scores (Equation~\eqref{eq:soft}), and its probability is logged as
+the propensity. After each window every arm is discounted~\cite{russac2019}: its matrix toward the prior
+precision $\lambda I$ and its vector toward $\mathbf{0}$. The chosen arm is then updated with the reward
+(Equation~\eqref{eq:upd}). The defaults are $\alpha=0.5$, $\lambda=1$, $\gamma=0.995$ and $\tau=0.1$.
+
+\begin{equation}
+  A_a=\lambda I_d,\qquad \mathbf{b}_a=\lambda\,\symbfit{\theta}^{\mathrm{prior}}_a,\qquad \hat{\symbfit{\theta}}_a=A_a^{-1}\mathbf{b}_a
+  \label{eq:init}
+\end{equation}
+
+\begin{equation}
+  u_a(\mathbf{x})=\hat{\symbfit{\theta}}_a^{\top}\mathbf{x}+\alpha\sqrt{\mathbf{x}^{\top}A_a^{-1}\mathbf{x}}
+  \label{eq:ucb}
+\end{equation}
+
+\begin{equation}
+  \pi(a\mid\mathbf{x})=\frac{\exp(u_a/\tau)}{\sum_{b=1}^{K}\exp(u_b/\tau)}
+  \label{eq:soft}
+\end{equation}
+
+\begin{equation}
+  \begin{gathered}\forall b:\ A_b\leftarrow\gamma A_b+(1-\gamma)\lambda I,\ \mathbf{b}_b\leftarrow\gamma\,\mathbf{b}_b;\\A_a\leftarrow A_a+\mathbf{x}\mathbf{x}^{\top},\ \mathbf{b}_a\leftarrow\mathbf{b}_a+r\,\mathbf{x}\end{gathered}
+  \label{eq:upd}
+\end{equation}
+
+Because $\mathbf{b}$ is discounted toward $\mathbf{0}$ rather than toward
+$\lambda\symbfit{\theta}^{\mathrm{prior}}$, the designer prior's influence fades over a long run, while $A$
+stays well conditioned. The prior therefore acts as a warm start, not as a permanent bias.
+
+\begin{table}[!htbp]
+\centering
+\caption[The eight counter plans]{The eight counter plans (brain/plans.py)}\label{tab:plans}
+\footnotesize\setstretch{1.0}
+\begin{tabularx}{\linewidth}{|>{\RaggedRight\arraybackslash\hsize=1.429\hsize}X|>{\RaggedRight\arraybackslash\hsize=1.429\hsize}X|>{\RaggedRight\arraybackslash\hsize=0.536\hsize}X|>{\RaggedRight\arraybackslash\hsize=0.607\hsize}X|>{\RaggedRight\arraybackslash\hsize=1.000\hsize}X|}
+\hline
+\textbf{Plan} & \textbf{Formation} & \textbf{Aim noise} & \textbf{Fire multiplier} & \textbf{Designer's intended counter for} \\ \hline
+AMBUSH\_\allowbreak{}CHOKE & LINE & 0.028 & 1.0 & RUSHER \\ \hline
+PINCER\_\allowbreak{}PUSH & PINCER & 0.030 & 1.0 & CAMPER \\ \hline
+SUPPRESS\_\allowbreak{}ADVANCE & LINE & 0.032 & 1.3 & LONG\_\allowbreak{}RANGE \\ \hline
+COLLAPSE\_\allowbreak{}RUSH & CONVERGE & 0.034 & 1.2 & METHODICAL \\ \hline
+BAIT\_\allowbreak{}AND\_\allowbreak{}PUNISH & PINCER & 0.028 & 1.0 & FLANKER \\ \hline
+ZONE\_\allowbreak{}DENIAL & DEFENSIVE\_\allowbreak{}CLUSTER & 0.030 & 1.0 & - \\ \hline
+SPREAD\_\allowbreak{}HUNT & DISPERSED & 0.032 & 1.0 & - \\ \hline
+PRESSURE\_\allowbreak{}RELIEF & RETREATING\_\allowbreak{}LINE & 0.060 & 0.45 & PANICKER \\ \hline
+\end{tabularx}
+\end{table}
+
+\subsection{Reward: the HP-Race Advantage Band}\label{toc:27}
+
+\phantomsection\label{sec:4.6.4}
+A first version of the reward measured damage share. It was biased: an even fight scored about 0.75, because
+the bots' combined health pool is about four times the player's. Version 2 compares the fraction of each
+side's pool that the other side removed (Equation~\eqref{eq:adv}). The reward is 1 inside the band [0.40,
+0.50] and falls linearly to 0 at a distance of 0.4 (Equations~\eqref{eq:dist} and~\eqref{eq:rew}). Windows
+with no combat get 0.5. Asymmetric and Gaussian variants ($\sigma=0.15$) were also tested. \textbf{Discrepancy
+noted:} the docstring of \code{brain/\allowbreak{}reward.\allowbreak{}py} still shows the version-1 formula.
+
+\begin{equation}
+  p=\frac{D_{\mathrm{dealt}}}{H_{\mathrm{bots}}},\qquad q=\frac{D_{\mathrm{taken}}}{H_{\mathrm{player}}},\qquad a=\frac{p}{p+q}\ \ (a=0.5\ \mathrm{if}\ p+q=0)
+  \label{eq:adv}
+\end{equation}
+
+\begin{equation}
+  d(a)=\max(0,\ 0.40-a,\ a-0.50)
+  \label{eq:dist}
+\end{equation}
+
+\begin{equation}
+  r(a)=\max\left(0,\ 1-\frac{d(a)}{0.4}\right)
+  \label{eq:rew}
+\end{equation}
+
+\subsection{Off-Policy Evaluation and Retrieval}\label{toc:28}
+
+\phantomsection\label{sec:4.6.5}
+Because propensities are logged, a candidate policy can be scored on logged windows without being
+played~\cite{swaminathan2015} (Equation~\eqref{eq:ips}). For the LLM prompt, past windows similar to the
+current one are retrieved. Cosine-similarity ranks and reward ranks are fused with reciprocal rank
+fusion~\cite{cormack2009} (Equation~\eqref{eq:rrf}), with $c=60$, the top 4 kept from a pool of 20.
+
+\begin{equation}
+  \hat{V}_{\mathrm{IPS}}=\frac{1}{n}\sum_{i=1}^{n}w_i r_i,\qquad \hat{V}_{\mathrm{SNIPS}}=\frac{\sum_i w_i r_i}{\sum_i w_i},\qquad w_i=\frac{\pi_e(a_i\mid\mathbf{x}_i)}{p_i}
+  \label{eq:ips}
+\end{equation}
+
+\begin{equation}
+  \mathrm{RRF}(d)=\sum_{r\in\{\mathrm{cos},\,\mathrm{reward}\}}\frac{1}{c+\mathrm{rank}_r(d)},\qquad c=60
+  \label{eq:rrf}
+\end{equation}
+
+\subsection{LLM Commander}\label{toc:29}
+
+\phantomsection\label{sec:4.6.6}
+The policy chooses the plan, and the LLM only writes orders inside it. The prompt lists the archetype and its
+evidence, the plan and its rationale, and each living bot's id, role, health, distance and allowed actions. It
+also includes up to three matching doctrine rules (from a playbook of 28) and similar past situations. A JSON
+schema is built for each request: \code{prefixItems} fixes every bot\_\allowbreak{}id with \code{const}, and
+each action is limited to that bot's role. Llama.cpp turns the schema into a grammar, so the model cannot
+produce an unknown bot or an action outside its role. A validator checks the roster again, and one repair
+attempt is allowed. The scheduler keeps only the latest request per match and drops requests older than 8~s.
+
+\subsection{LLM Fighters, Aim and Delay Compensation}\label{toc:30}
+
+\phantomsection\label{sec:4.6.7}
+{\RaggedRight In tactics mode the model returns \code{\{tactic,\allowbreak{} reason,\allowbreak{} say\}}, choosing one of
+seven tactics every 2.5~s. In key mode it returns up to six presses, such as \code{R R M S S Q+S}, under a
+GBNF grammar~\cite{llamacpp}. Each key is pressed as soon as it is parsed. The situation includes aim hints,
+written as the turn keys that face the enemy. In Godot the hint leads a moving enemy by the expected answer
+delay (Equation~\eqref{eq:lead}). The scripted playbook fighters aim with an error that grows with distance
+$d$ and falls with skill $s$ (Equation~\eqref{eq:aim}); a new error is drawn every 0.25--0.4~s.\par}
+
+\begin{equation}
+  t_{\mathrm{lead}}=\min\left(0.8\ \mathrm{s},\ \bar{t}_{\mathrm{first}}+0.15\ \mathrm{s}\right)
+  \label{eq:lead}
+\end{equation}
+
+\begin{equation}
+  \sigma_{\mathrm{aim}}=d\,\tan\theta_s+0.12\,(1.6-s)\ [\mathrm{m}],\qquad \theta_s=1.4^{\circ}\,(1.8-1.2\,s),\qquad s\in[0,1]
+  \label{eq:aim}
+\end{equation}
+
+\subsection{Hybrid Control}\label{toc:31}
+
+\phantomsection\label{sec:4.6.8}
+Section~\ref{sec:7.6} shows that no single latency strategy works in every case. The Hybrid mode therefore
+orders the sources of control as in Figure~\ref{fig:hybrid}. A cached first action may play only for a
+situation type that the model has been agreeing with. Every live answer is first compared with what the cache
+would have said for the same situation (a \emph{shadow check}). Each type's agreement rate is shrunk toward
+the overall rate (Equation~\eqref{eq:trust}), with $k=4$, and the type is trusted when the result is at least
+0.5. A human-like aim error is added to the hints (Equation~\eqref{eq:noise}). No shot is allowed within about
+0.22~s of an enemy coming into view, and the field of view is 120 degrees.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.98\linewidth]{figures/diagrams/fig_hybrid.pdf}
+\caption[Order of control sources in the Hybrid mode]{Order of control sources in the Hybrid mode}\label{fig:hybrid}
+\end{figure}
+
+\begin{equation}
+  \rho_s=\frac{a_s+k\,\bar{g}}{n_s+k},\qquad \mathrm{type}\ s\ \mathrm{trusted\ when}\ \rho_s\geq 0.5
+  \label{eq:trust}
+\end{equation}
+
+\begin{equation}
+  \Delta\sim\mathcal{N}\left(0,\ (1.5+0.04\,\omega)^2\right)\ [^{\circ}],\qquad \omega=\frac{|\mathbf{v}_{\mathrm{rel}}\times\hat{\mathbf{u}}|}{\max(d,\ 1\,\mathrm{m})}\ [^{\circ}/\mathrm{s}]
+  \label{eq:noise}
+\end{equation}
+
+\subsection{Interaction Design}\label{toc:32}
+
+\phantomsection\label{sec:4.7}
+Figure~\ref{fig:seqcmd} shows one Commander window, and Figure~\ref{fig:seqhyb} one Hybrid key-mode exchange.
+Figure~\ref{fig:campaign} shows the campaign flow. Level $L$ has $\min(8,\,4+L/2)$ aliens with $80+10(L-1)$
+health each, and their aim and fire rate rise across the ten levels (Section~\ref{sec:5.2}).
+Figure~\ref{fig:lan} shows the LAN deployment.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=1.00\linewidth]{figures/diagrams/fig_seq_commander.pdf}
+\caption[Sequence of one Commander decision window]{Sequence of one Commander decision window}\label{fig:seqcmd}
+\end{figure}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=1.00\linewidth]{figures/diagrams/fig_seq_hybrid.pdf}
+\caption[Sequence of a Hybrid key-mode request and a cache fallback]{Sequence of a Hybrid key-mode request and a cache fallback}\label{fig:seqhyb}
+\end{figure}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.95\linewidth]{figures/diagrams/fig_campaign.pdf}
+\caption[Activity diagram of the 10-level Commander campaign]{Activity diagram of the 10-level Commander campaign}\label{fig:campaign}
+\end{figure}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.89\linewidth]{figures/diagrams/fig_lan.pdf}
+\caption[LAN deployment through the Colyseus relay]{LAN deployment through the Colyseus relay}\label{fig:lan}
+\end{figure}
+
+\subsection{Design Trade-offs}\label{toc:33}
+
+\phantomsection\label{sec:4.9}
+\begin{table}[H]
+\centering
+\caption[Main design decisions and the alternatives rejected]{Main design decisions and the alternatives rejected}\label{tab:tradeoffs}
+\footnotesize\setstretch{1.0}
+\begin{tabularx}{\linewidth}{|>{\RaggedRight\arraybackslash\hsize=0.905\hsize}X|>{\RaggedRight\arraybackslash\hsize=0.810\hsize}X|>{\RaggedRight\arraybackslash\hsize=1.286\hsize}X|}
+\hline
+\textbf{Decision} & \textbf{Alternative} & \textbf{Reason} \\ \hline
+Contextual bandit over 8 plans & Deep RL policy over raw actions & Few decisions per match, the need to explain each one, and logged propensities for offline evaluation. \\ \hline
+LLM writes orders inside the chosen plan & LLM chooses the plan & Keeps learning measurable; the LLM is optional and replaceable. \\ \hline
+Per-request grammar & Generic JSON grammar or free text & 60/60 valid answers against 0.55 and 0.483 (Section~\ref{sec:7.4}). \\ \hline
+Local model by default & Cloud API & First key about 0.10~s against 1.24~s or more, plus rate limits and stalls. \\ \hline
+Host-authoritative LAN through a relay & Dedicated server & No server to run; the host already simulates the AIs. \\ \hline
+Hybrid with shadow-checked first actions & Full-answer signature cache & The cache agreed with the model in only 14--53\% of live checks, and two situations with one signature got the same full answer only 25--29\% of the time (Sections~\ref{sec:7.6} and \ref{sec:7.7}). \\ \hline
+No key pooling across players & Shared key pool & Breaks the provider terms~\cite{googleterms}. \\ \hline
+\end{tabularx}
+\end{table}
+
+\section{Standards}\label{toc:34}
+
+The system follows these standards and formats:
+
+\begin{itemize}\RaggedRight
+  \item \textbf{WebSocket (IETF RFC 6455).} The Commander protocol (\code{/\allowbreak{}v1/\allowbreak{}ws})
+    and the local fighter socket (\code{/\allowbreak{}local/\allowbreak{}fighter}) are WebSocket
+    connections~\cite{rfc6455}. A message may be at most 64~KB.
+  \item \textbf{HTTP and JSON.} The other routes of the AI service are HTTP endpoints served by
+    FastAPI~\cite{fastapi}. Every message is a JSON object with a \code{type} field, and the Commander
+    protocol's messages are validated with pydantic models
+    (\code{brain/\allowbreak{}protocol.\allowbreak{}py}) before they are used.
+  \item \textbf{JSON Schema.} The commander's answer format is a JSON Schema built for each request.
+    \code{prefixItems} lists one order per living bot, \code{const} fixes each bot's id, and \code{enum}
+    limits the action to those of the bot's role
+    (\code{brain/\allowbreak{}llm/\allowbreak{}commander.\allowbreak{}py}; the function is listed in the
+    appendix).
+  \item \textbf{GBNF grammars.} For local models, llama.cpp turns that schema into a GBNF grammar, and the
+    fighter's key answers follow a fixed GBNF grammar~\cite{llamacpp}.
+  \item \textbf{HMAC with SHA-256 (IETF RFC 2104, NIST FIPS 180--4).} Session tokens, hashed IP addresses and
+    the ownership signature in every source file are HMAC-SHA256 values. Tokens are compared in constant time.
+  \item \textbf{SQLite with write-ahead logging.} The AI service stores its data in SQLite in WAL mode, and
+    every query is parameterised.
+  \item \textbf{GGUF.} Local models are GGUF files with 4-bit Q4\_\allowbreak{}K\_\allowbreak{}M
+    quantisation~\cite{qwen2024}.
+\end{itemize}
+
+\subsection{Security Design}\label{toc:35}
+
+\phantomsection\label{sec:4.8}
+\begin{itemize}
+  \item \textbf{Rate and size limits:} a token bucket allows 20 messages per second (burst 40) per socket;
+    messages are limited to 64~KB; more than 50 invalid messages closes the socket with code 1008.
+  \item \textbf{Authentication:} session tokens are HMAC-SHA256 values compared in constant time
+    (\code{compare\_\allowbreak{}digest}), valid for 30 days, issued at most 10 times per IP per hour; admin
+    routes need loopback and \code{X-\allowbreak{}Admin-\allowbreak{}Key}.
+  \item \textbf{Local routes:} \code{/\allowbreak{}local/\allowbreak{}*} reject any request that carries proxy
+    headers (\code{is\_\allowbreak{}direct\_\allowbreak{}local}).
+  \item \textbf{No code execution from data:} doctrine conditions are parsed by a safe AST evaluator. It
+    replaced an earlier \code{eval()}.
+  \item \textbf{Keys:} players' API keys live in the OS keyring and are never written to logs or files.
+  \item \textbf{Learning integrity:} a plausibility gate rejects windows with APM above 1500, near-perfectly
+    regular key intervals (iki\_\allowbreak{}cv < 0.03 with 30 or more keys) or speed above 40~m/s. One player
+    may contribute at most 240 updates per day, and at most 25\% of all updates once the daily total exceeds
+    200.
+  \item \textbf{Known gap:} the LAN relay has no authentication. It is meant for trusted local networks only.
+\end{itemize}
+
+\section{System Details}\label{toc:36}
+
+This section describes the software and hardware details of the system.
+
+\subsection{Software Details}\label{toc:37}
+
+Table~\ref{tab:sw} lists the software stack with versions. The parts of the system are described below.
+
+\phantomsection\label{sec:3.4}
+\begin{table}[!htbp]
+\centering
+\caption[Software stack and versions]{Software stack and versions}\label{tab:sw}
+\small\setstretch{1.0}
+\begin{tabularx}{\linewidth}{|>{\RaggedRight\arraybackslash\hsize=0.508\hsize}X|>{\RaggedRight\arraybackslash\hsize=1.492\hsize}X|}
+\hline
+\textbf{Layer} & \textbf{Software (version)} \\ \hline
+Game client & Godot Engine 4.7.2 stable (Forward+ renderer), GDScript \\ \hline
+AI service & Python 3.11.9; FastAPI 0.111.0; uvicorn 0.30.1; websockets 12.0; pydantic >= 2.7; httpx 0.28.1; keyring 25.7.0~\cite{fastapi} \\ \hline
+Learning and numerics & NumPy < 2 (1.26.4 in the experiments) \\ \hline
+Local LLM inference & llama-cpp-python 0.2.77 (CUDA 12.1 build); GGUF models: Qwen2.5 0.5B / 1.5B / 3B Instruct, Q4\_\allowbreak{}K\_\allowbreak{}M~\cite{qwen2024} \\ \hline
+Multiplayer relay & Colyseus \textasciicircum{}0.18.10 on Node.js 20 or later~\cite{colyseus} \\ \hline
+Testing & pytest 8.3.3; Godot headless scripts (\code{godot/\allowbreak{}tools/}) \\ \hline
+Report tooling & LaTeX (XeLaTeX and BibTeX through Tectonic 0.17.0; IEEEtran style); matplotlib 3.11.2 for diagrams and charts; python-docx 1.2.0 for an optional Word copy \\ \hline
+\end{tabularx}
+\end{table}
+
+\subsubsection{Development Environment and Code Base}\label{toc:38}
+
+\phantomsection\label{sec:5.1}
+The project was developed on Windows with a Python 3.11.9 virtual environment and the Godot 4.7.2 editor.
+Table~\ref{tab:loc} gives the size of each part. Every source file starts with the author's signature header
+(Section~\ref{sec:5.10}).
+
+\begin{table}[!htbp]
+\centering
+\caption[Code size by part]{Code size by part (non-blank lines, measured with .tools/loc.py)}\label{tab:loc}
+\small\setstretch{1.0}
+\begin{tabularx}{\linewidth}{|>{\RaggedRight\arraybackslash\hsize=1.981\hsize}X|>{\RaggedRight\arraybackslash\hsize=0.453\hsize}X|>{\RaggedRight\arraybackslash\hsize=0.566\hsize}X|}
+\hline
+\textbf{Part} & \textbf{Files} & \textbf{Lines} \\ \hline
+godot/scripts (client) & 29 & 10,065 \\ \hline
+godot/shaders & 4 & 172 \\ \hline
+godot/tools (tests, previews) & 23 & 1,128 \\ \hline
+brain (features, archetypes, policy, LLM) & 19 & 2,487 \\ \hline
+server (AI service) & 12 & 2,136 \\ \hline
+sim (simulator, training) & 12 & 1,984 \\ \hline
+client (Python pilots, profiles, answer caches) & 31 & 9,011 \\ \hline
+tools (experiments, benchmarks, authorship, report) & 56 & 8,080 \\ \hline
+tests (14 test files, conftest, package file) & 16 & 1,419 \\ \hline
+rag\_\allowbreak{}system (doctrine playbook) & 4 & 211 \\ \hline
+server/colyseus (relay) & 1 & 136 \\ \hline
+\end{tabularx}
+\tablesource{Source: measured with .tools/loc.py after the last code change}
+\end{table}
+
+\subsubsection{Game Client}\label{toc:39}
+
+\phantomsection\label{sec:5.2}
+\code{project.\allowbreak{}godot} uses the Forward+ renderer, 60 physics ticks per second, a
+1280\,$\times$\,720 base resolution (full screen by default) and 2x MSAA. Table~\ref{tab:fighter} lists the
+fighter and bot constants, which are the same for humans and AIs.
+
+\begin{table}[!htbp]
+\centering
+\caption[Fighter and bot constants]{Fighter and bot constants (fighter.gd, bot.gd, fighter\_\allowbreak{}ai.gd)}\label{tab:fighter}
+\footnotesize\setstretch{1.0}
+\begin{tabularx}{\linewidth}{|>{\RaggedRight\arraybackslash\hsize=0.508\hsize}X|>{\RaggedRight\arraybackslash\hsize=1.492\hsize}X|}
+\hline
+\textbf{Item} & \textbf{Value} \\ \hline
+Movement & walk 6, sprint 9, crouch 3~m/s; jump 4.8~m/s; dash 26~m/s for 0.15~s, cooldown 0.8~s \\ \hline
+Rifle & fire interval 0.15~s, damage 20, range 120~m, magazine 30, reserve 90, reload 1.4~s \\ \hline
+Health and parry & 100 HP; parry window 0.3~s, cooldown 1.2~s, 70-degree arc \\ \hline
+Scope and body & FOV 70 to 17.5 degrees (4x); standing height 1.8~m, crouched 1.1~m \\ \hline
+Power-ups and pickups & shield 5~s; speed 1.5x for 6~s; triple shot 6~s; health +40; ammo +30; respawn 15~s \\ \hline
+Arena rules & respawn 3~s; first to 5 kills or 180~s (configurable) \\ \hline
+AI perception & 110~m view, 220-degree cone (always visible within 4~m), hearing 15~m, radar every 6~s with up to 6~m of noise; Hybrid uses a 120-degree cone \\ \hline
+AI aim (skill $s$) & Equation~\eqref{eq:aim}; reaction $(0.55-0.35s)$~s; turn $(200+400s)$\textdegree/s (0.34~s and 440 degrees/s at the default $s=0.6$); fires only below 2 degrees of aim error \\ \hline
+Commander bot & speed 5~m/s, fire 0.8~s, damage 8, sight 60~m, shooting range 45~m \\ \hline
+\end{tabularx}
+\end{table}
+
+\textbf{Maps.} \code{world.\allowbreak{}gd} builds a 220~m world with a 70~m play radius and bakes a
+navigation mesh: cell size 0.3 / 0.25, agent radius 0.6, maximum climb 0.5~m, maximum slope 40
+degrees~\cite{godotnav}. Tall boxes are carved out of the mesh as obstructions. \emph{City streets} is built
+entirely in code by \code{city\_\allowbreak{}builder.\allowbreak{}gd} (x from $-$40 to 40, z from $-$48 to
+48). This replaced an imported street model whose walls were hollow. The city builds in about 1.5~s with 1,031
+spawn spots and 215 cover points. \emph{Open hills} builds in about 1.0~s, with 122 cover points, 2,423
+navigation polygons and grass at 1.9 tufts per square metre.
+
+\textbf{Commander campaign.} \code{main.\allowbreak{}gd} has ten levels. Level $L$ has $\min(8,\,4+L/2)$
+aliens with $80+10(L-1)$ health; their aim multiplier falls from 1.3 to 0.65 (steadier aim) and their fire
+multiplier rises from 0.8 to 1.25. The next level starts after 8~s or on Enter, and the best level is saved in
+the preferences. Without the AI service the aliens attack on their own, and the HUD says so.
+
+\textbf{Crouch.} \code{crouch\_\allowbreak{}pose.\allowbreak{}gd} poses the Mixamo skeletons procedurally,
+because the character packs have no crouch animation. Figure~\ref{fig:crouch} shows the result.
+
+\subsubsection{AI Service}\label{toc:40}
+
+\phantomsection\label{sec:5.3}
+\code{server/\allowbreak{}app.\allowbreak{}py} creates the FastAPI application. Table~\ref{tab:routes} lists
+the routes. A \code{Session} object per Commander connection owns a \code{MatchBrain}, merges LLM orders over
+template orders for the current window, and persists window records. CORS is enabled only for the public HTTP
+endpoints and only for allowed origins. The WebSocket checks the Origin header itself.
+
+\begin{table}[!htbp]
+\centering
+\caption[AI service routes]{AI service routes}\label{tab:routes}
+\footnotesize\setstretch{1.0}
+\begin{tabularx}{\linewidth}{|>{\RaggedRight\arraybackslash\hsize=1.048\hsize}X|>{\RaggedRight\arraybackslash\hsize=0.714\hsize}X|>{\RaggedRight\arraybackslash\hsize=1.238\hsize}X|}
+\hline
+\textbf{Route} & \textbf{Access} & \textbf{Purpose} \\ \hline
+GET /v1/health & public & liveness; reports protocol, author and fingerprint \\ \hline
+POST /v1/consent & public, 10 per IP per hour & anon\_\allowbreak{}id + consent version, returns a 30-day HMAC token \\ \hline
+POST /v1/data/delete & token & delete this player's stored data \\ \hline
+WS /v1/ws & client key & Commander protocol v1 (Table~\ref{tab:protov1}) \\ \hline
+/admin, /admin/status, /admin/logs, POST /admin/policy/\{freeze, unfreeze, rollback\} & loopback + X-Admin-Key & dashboard, status, logs; freeze, unfreeze or roll back the policy \\ \hline
+/local/ais, /local/ais/cloud, /local/ais/remove, /local/ais/test & loopback + local key & list and test AIs; keys go to the OS keyring \\ \hline
+/local/models, /local/catalog, /download, /cancel, /delete & loopback + local key & model files and checksum-verified downloads \\ \hline
+WS /local/fighter & loopback + admin key & LLM fighters (Table~\ref{tab:protofighter}) \\ \hline
+\end{tabularx}
+\end{table}
+
+\subsubsection{The Brain}\label{toc:41}
+
+\phantomsection\label{sec:5.4}
+{\RaggedRight \code{brain/\allowbreak{}features.\allowbreak{}py} accumulates samples into windows and computes the features.
+\code{brain/\allowbreak{}archetypes.\allowbreak{}py} labels them.
+\code{brain/\allowbreak{}match\_\allowbreak{}brain.\allowbreak{}py} runs the window life cycle: template
+orders every 2~s, an LLM request every 8~s, and a plan every 20~s. Listing~\ref{lst:5.1} shows the core of the
+LinUCB update.\par}
+
+\begin{lstlisting}[float=!htbp,caption={The LinUCB update (Equation~\eqref{eq:upd})},label=lst:5.1]
+# brain/policy/linucb.py (excerpt)
+def update(self, arm: int, x, r: float) -> None:
+    x = np.asarray(x, dtype=float)
+    with self._lock:
+        if self.gamma < 1.0:                      # discount every arm toward lambda * I
+            eye = np.eye(self.d)
+            self.A = self.gamma * self.A + (1.0 - self.gamma) * self.lam * eye[None, :, :]
+            self.b = self.gamma * self.b
+        self.A[arm] += np.outer(x, x)
+        self.b[arm] += r * x
+        self.n_updates += 1
+\end{lstlisting}
+
+\textbf{Warm start.} \code{sim/\allowbreak{}train.\allowbreak{}py} ran 64 simulated careers with $\gamma=1$.
+The careers were merged as $A=\lambda I+\sum_k(A_k-\lambda I)$ and
+$\mathbf{b}=\lambda\symbfit{\theta}+\sum_k(\mathbf{b}_k-\lambda\symbfit{\theta})$, and the result was saved as
+\code{policy\_\allowbreak{}v001}. Snapshots are written atomically, and the policy can be frozen from the
+dashboard.
+
+\subsubsection{LLM Commander}\label{toc:42}
+
+\phantomsection\label{sec:5.5}
+{\RaggedRight \code{brain/\allowbreak{}llm/\allowbreak{}commander.\allowbreak{}py} builds the prompt and the per-request
+schema, and validates the answer. \code{brain/\allowbreak{}llm/\allowbreak{}scheduler.\allowbreak{}py} keeps
+the latest request per match and lets at most four matches use the server's model. It runs one worker for a
+local model, four for a remote server and eight when players bring their own keys
+(\code{server/\allowbreak{}app.\allowbreak{}py}), so with the default local model requests run one at a time.
+\code{brain/\allowbreak{}llm/\allowbreak{}engine.\allowbreak{}py} wraps llama-cpp-python with a 4,096-token
+context, all layers on the GPU, flash attention on and temperature 0.2. Without flash attention the CUDA build
+produced garbage output for Qwen2. \code{brain/\allowbreak{}llm/\allowbreak{}providers.\allowbreak{}py}
+supports OpenAI-compatible servers and cloud presets, and lowers \code{reasoning\_\allowbreak{}effort} step by
+step when a provider refuses a value.\par}
+
+\subsubsection{LLM Fighters}\label{toc:43}
+
+\phantomsection\label{sec:5.6}
+\textbf{Tactics mode} (\code{client/\allowbreak{}pilot.\allowbreak{}py}) sends a report with time left, score,
+the fighter's own health, ammo and cover, up to three enemies (visible, last seen, or unknown), pickups, and
+the damage dealt and taken in the last 5~s. The model chooses RUSH, FLANK, HOLD\_\allowbreak{}COVER, SNIPE,
+ADVANCE, RETREAT or GRAB\_\allowbreak{}PICKUP, with a reason of at most 70 characters and a line of at most 80
+characters.
+
+{\RaggedRight \textbf{Key mode} (\code{client/\allowbreak{}key\_\allowbreak{}pilot.\allowbreak{}py}) uses a fixed prompt
+prefix (rules plus 12 few-shot examples) followed by the current situation; a whole request measured 1,925
+prompt tokens in the key-mode benchmark. Llama.cpp keeps the shared prefix in its key-value cache, so each new
+request mainly processes the situation text. Answers are limited to 20 tokens. One stream parser
+(\code{KeyStreamParser} in \code{client/\allowbreak{}key\_\allowbreak{}pilot.\allowbreak{}py}) reads the
+answer as it arrives. In the Godot game it runs inside the AI service
+(\code{server/\allowbreak{}local\_\allowbreak{}fighters.\allowbreak{}py}), which sends each parsed press to
+\code{fighter\_\allowbreak{}ai.\allowbreak{}gd} as a \code{key} message, so a key is pressed the moment its
+letter appears. The next request is sent before the current keys run out. A briefing request warms the cache
+before the match.\par}
+
+\textbf{Delay compensation.} Three measures help: the aim lead of Equation~\eqref{eq:lead}; a glide that keeps
+the model's own last move for up to 1~s when there are 2~m of room; and a
+\code{reasoning\_\allowbreak{}effort} ladder (none, minimal, low) for cloud models. The
+\code{-\allowbreak{}-\allowbreak{}keys-\allowbreak{}v1} flag turns the first two off for comparison.
+
+\subsubsection{Answer Base and Hybrid Mode}\label{toc:44}
+
+\phantomsection\label{sec:5.7}
+{\RaggedRight \code{client/\allowbreak{}answer\_\allowbreak{}cache.\allowbreak{}py} holds three caches, each built on the
+previous one:\par}
+
+\begin{itemize}
+  \item \code{AnswerCache}: answer counts per coarse situation signature;
+  \item \code{KnnCache}: nearest neighbours on a 13-value situation vector, serving only the first action;
+  \item \code{HybridCache}: adds shadow checks and per-type trust.
+\end{itemize}
+
+{\RaggedRight \code{server/\allowbreak{}answer\_\allowbreak{}base.\allowbreak{}py} keeps one base per AI profile under
+\code{data/\allowbreak{}answer\_\allowbreak{}cache/}. It validates the situation numbers sent by the game and
+saves the base after each match. In Godot, choosing \textbf{Hybrid} in the menu enables the control order of
+Figure~\ref{fig:hybrid} in \code{fighter\_\allowbreak{}ai.\allowbreak{}gd}, and the HUD card shows a HYBRID or
+CACHED badge with the cached share. Listing~\ref{lst:5.2} shows how a cached first action is played.\par}
+
+\begin{lstlisting}[float=!htbp,caption={Playing a cached first action in Godot},label=lst:5.2]
+# godot/scripts/fighter_ai.gd (excerpt)
+func on_cached(msg: Dictionary) -> void:
+    var head := str(msg.get("head", ""))
+    if head == "" or _current != null or not _queue.is_empty():
+        return                       # a live answer arrived first: it always wins
+    for tok in head.split(" ", false):
+        var ks: Array = _hint_keys if tok == "AIM" else [tok.trim_prefix("+")]
+        for k in ks:
+            if KEYS.has(k):
+                _queue.append({"keys": [k], "left": KEYS[k][1] * KEY_STEP_S, "started": false})
+    if not _queue.is_empty():
+        _answer = -2                 # the next live answer replaces these presses
+        _from_cache = true
+\end{lstlisting}
+
+\subsubsection{LAN Multiplayer}\label{toc:45}
+
+\phantomsection\label{sec:5.8}
+{\RaggedRight \code{server/\allowbreak{}colyseus/\allowbreak{}index.\allowbreak{}js} defines a \code{fight} room for up to 8
+players. The player who hosts runs the simulation and the AIs (hits, kills, respawns, pickups), and sends
+snapshots at 20~Hz. Every other player moves their own fighter locally and sends its position, aim and shots
+about 30 times per second (\code{lan.\allowbreak{}gd}, \code{arena.\allowbreak{}gd}). Matches are discovered
+by a UDP probe on port 47811, or joined by typing an address. The relay carries messages over WebSocket (TCP
+port 2567). A check on one PC with two game instances (host, joining player and one AI, 42~s) ended with the
+same score on both instances. The earlier Pygame version used UDP with input replay and was tested under 5\%
+simulated packet loss; that test does not apply to the Godot relay.\par}
+
+\subsubsection{Simulator and Experiment Tooling}\label{toc:46}
+
+\phantomsection\label{sec:5.9}
+\code{sim/} reproduces the game's rules headlessly at 20~Hz: the arena generator, player physics, weapons,
+scripted archetype agents, and bots running the counter plans. It covers both the Commander
+(\code{sim/\allowbreak{}engine.\allowbreak{}py}) and fighter duels
+(\code{sim/\allowbreak{}fighters.\allowbreak{}py}). \code{tools/\allowbreak{}experiments/} holds the
+experiment tools:
+
+\begin{itemize}
+  \item the staged study: fixed sweep, screening, grid, successive halving and confirmation;
+  \item \code{arch\_\allowbreak{}compare.\allowbreak{}py}, \code{slot\_\allowbreak{}bench.\allowbreak{}py} and
+    \code{batch\_\allowbreak{}cache.\allowbreak{}py} for the latency architectures;
+  \item report generators that recompute every number from stored runs.
+\end{itemize}
+
+\subsubsection{Authorship and Provenance}\label{toc:47}
+
+\phantomsection\label{sec:5.10}
+{\RaggedRight The code, the name Elder Mind and the other assets are solely owned by Tarun Kumar Jain.
+Every source file (\code{.\allowbreak{}py}, \code{.\allowbreak{}gd},
+\code{.\allowbreak{}gdshader}, \code{.\allowbreak{}js}, \code{.\allowbreak{}ps1}, and the
+\code{.\allowbreak{}tex}, \code{.\allowbreak{}sty} and \code{.\allowbreak{}bib} sources of this report)
+starts with two lines: a visible copyright notice naming the owner, and a signature computed as
+HMAC-SHA256 of the owner's name, a version tag (EM3) and the file's path, using a secret key. The key is kept
+in the OS keyring, never in the repository. \code{AUTHORS.\allowbreak{}md} records a public fingerprint of the
+key, which the git history dates. The game menu shows ``BY TARUN KUMAR JAIN'', the AI
+service reports the owner and a project fingerprint on \code{/\allowbreak{}v1/\allowbreak{}health}, and
+generated reports end with the notice. \code{tests/\allowbreak{}test\_\allowbreak{}authorship.\allowbreak{}py}
+fails if any file lacks the current header. Section~\ref{app:G} describes the check.\par}
+
+\subsubsection{Problems Encountered and Fixed}\label{toc:48}
+
+\phantomsection\label{sec:5.11}
+\begin{table}[H]
+\centering
+\caption[Notable problems found during implementation and their fixes]{Notable problems found during implementation and their fixes}\label{tab:bugs}
+\footnotesize\setstretch{1.0}
+\begin{tabularx}{\linewidth}{|>{\RaggedRight\arraybackslash\hsize=0.905\hsize}X|>{\RaggedRight\arraybackslash\hsize=0.952\hsize}X|>{\RaggedRight\arraybackslash\hsize=1.143\hsize}X|}
+\hline
+\textbf{Problem} & \textbf{Cause} & \textbf{Fix} \\ \hline
+Doctrine rules used \code{eval()} & unsafe code execution & safe AST evaluator (\code{brain/\allowbreak{}rules.\allowbreak{}py}) \\ \hline
+Garbage LLM output on CUDA & Qwen2 without flash attention & \code{flash\_\allowbreak{}attn=\allowbreak{}True} \\ \hline
+Commander orders invalid (33/60) & generic grammar allowed wrong bots and actions & per-request roster schema (60/60) \\ \hline
+An even fight scored about 0.75 & damage share against a 4x larger HP pool & HP-race advantage (Equation~\eqref{eq:adv}) \\ \hline
+0--0 duels & fighters shot into low cover & clear-shot check; jump or step around \\ \hline
+Hollow city walls & imported street model & city rebuilt in code (\code{city\_\allowbreak{}builder.\allowbreak{}gd}) \\ \hline
+Browser build froze & CORS, pointer lock and a top-level import & fixed (build later superseded) \\ \hline
+\code{engine\_\allowbreak{}for} TypeError & argument mismatch & fixed and covered by a test \\ \hline
+Answer cache locked itself out & gate closed, so no new checks & shadow checks (HybridCache) \\ \hline
+12 claims about the old game unsupported & earlier development-diary entries (Bayesian network, k-means states, morphing maps and others) & listed and corrected after the code review of 2026-10-22/23 (\code{docs/\allowbreak{}history/\allowbreak{}dev\_\allowbreak{}diary.\allowbreak{}md}) \\ \hline
+\end{tabularx}
+\end{table}
+
+\subsection{Hardware Details}\label{toc:49}
+
+All development, model inference and simulation ran on one laptop (Table~\ref{tab:hw}).
+
+\begin{table}[!htbp]
+\centering
+\caption[Hardware used for development and measurement]{Hardware used for development and measurement}\label{tab:hw}
+\small\setstretch{1.0}
+\begin{tabularx}{\linewidth}{|>{\RaggedRight\arraybackslash\hsize=0.476\hsize}X|>{\RaggedRight\arraybackslash\hsize=1.524\hsize}X|}
+\hline
+\textbf{Component} & \textbf{Specification} \\ \hline
+GPU & NVIDIA GeForce RTX 4060 Laptop GPU, 8~GB VRAM (used for llama.cpp offload) \\ \hline
+CPU & 13th Gen Intel Core i9-13900H, 20 logical processors (16 simulation workers used) \\ \hline
+Memory and storage & 16~GB RAM (15.6~GB usable); project drive 350~GB with 114~GB free; model files 0.5--4.9~GB each \\ \hline
+Network & Loopback for the AI service; LAN (Wi-Fi) for multiplayer; Internet only for cloud models \\ \hline
+\end{tabularx}
+\end{table}

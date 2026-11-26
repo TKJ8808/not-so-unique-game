@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-1ef12a4a8eeb9b76ce43
 """Keyboard and mouse -> sim.inputs.PlayerInput, with privacy-safe key categories.
 
 Bindings follow player.py: WASD / arrows move, Space jumps, Shift dashes, 1-7 pick a weapon,

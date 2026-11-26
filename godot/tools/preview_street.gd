@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-5ddb9f4fbc23b8f1fe40
 extends SceneTree
 ## Renders the city street model (assets/props/city_street) at a scale, with a soldier for size,
 ## from above at an angle and from street level.

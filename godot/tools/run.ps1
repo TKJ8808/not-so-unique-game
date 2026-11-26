@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-9bc24127b73e6d318c3a
 # Run the game with arguments, stop it after a time limit, and print script errors and the
 # AA_ARENA / AA_SUMMARY line (tests).
 #   powershell -ExecutionPolicy Bypass -File godot\tools\run.ps1 -Limit 60 -Log run.log -GodotArgs "res://scenes/arena.tscn -- --mode duel ..."

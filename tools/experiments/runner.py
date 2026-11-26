@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-fe4151484ca8de4e6d23
 """Parallel experiment runner. Each task is one career (config x seed).
 
 Results go to data/experiments.db (runs, matches, windows). Tasks already

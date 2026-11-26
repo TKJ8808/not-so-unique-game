@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-0b949c9352be92eef62f
 """Feature extractor v2.
 
 Computes measured player-behavior features per decision window from

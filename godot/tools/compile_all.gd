@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-3c92d3f7b82a92be072c
 extends Node
 ## Compiles every script under res://scripts and res://tools inside the running game (so the autoloads
 ## Session, Lan and Sfx exist, unlike --script runs); prints COMPILE_OK or the failures, then quits.

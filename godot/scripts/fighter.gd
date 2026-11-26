@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-baa83114787e64da0f23
 extends CharacterBody3D
 ## One fighter in a Duel, Free-for-all, Teams or AI-vs-AI match. Humans and AIs have exactly this
 ## body (the same speed, health, rifle, crouch and parry), as in the Pygame game (sim/fighters.py):
@@ -11,6 +13,7 @@ const Visual := preload("res://scripts/character_visual.gd")
 const Tracer := preload("res://scripts/tracer.gd")
 const Gun := preload("res://scripts/gun.gd")
 const ScopeOverlay := preload("res://scripts/scope_overlay.gd")
+const Vfx := preload("res://scripts/vfx.gd")
 
 const DASH_SPEED := 26.0          # the Pygame body's dash: 26 m/s for 0.15 s
 const DASH_S := 0.15
@@ -47,13 +50,22 @@ const LAYER_WORLD := 1
 const LAYER_FIGHTERS := 2
 
 var fid := 0
+var bot_id := ""
 var fname := "Fighter"
+var tag := ""
+var story_role := ""
 var team := 0
 var is_human := false
 var color := Color.WHITE
 var info := ""                    # e.g. the model's name, for the cards and the results table
 var arena = null                  # arena.gd: hits, kills and respawns go through it
 var brain = null                  # fighter_ai.gd for an AI; null for the human
+var yielded := false
+var no_respawn := false
+var gravity_scale := 1.0
+var near_cover := false
+var damage_mult := 1.0
+var visual_scale := 1.0
 # LAN parties (lan.gd): "" a normal fighter; "remote" (on the host) another PC's player, moved by
 # its packets; "puppet" (on a joining PC) anything the host runs, drawn from its snapshots;
 # "own" (on a joining PC) this PC's player: moves here, its shots and damage go through the host.
@@ -92,6 +104,7 @@ var events: Array = []            # this frame's events for the fighter's AI (li
 var ctrl := {"move": Vector2.ZERO, "sprint": false, "crouch": false, "jump": false, "fire": false,
 		"parry": false, "reload": false, "scope": false, "dash": false}
 var pitch := -0.1
+var _recoil := 0.0
 var gun                           # gun.gd: the rifle in its hands (shots leave its muzzle)
 var dash_t := 0.0                 # the AI keyboard's X: a short burst of speed
 var dash_cooldown := 0.0
@@ -141,11 +154,11 @@ func _ready() -> void:
 	_visual = Visual.new()
 	add_child(_visual)
 	if character != "" and ResourceLoader.exists("res://assets/characters/%s/character.fbx" % character):
-		_visual.setup(character, color, "soldier")  # e.g. "operator": other players in a multiplayer fight
+		_visual.setup(character, color, "soldier", visual_scale)  # e.g. "operator" for Vex-09
 	elif is_human:
-		_visual.setup("soldier", color)
+		_visual.setup("soldier", color, "", visual_scale)
 	else:
-		_visual.setup("alien", color, "soldier")    # the aliens move with the soldier's Mixamo clips
+		_visual.setup("alien", color, "soldier", visual_scale)    # bosses scale up cleanly
 	_pivot = Node3D.new()
 	_pivot.position.y = EYE
 	add_child(_pivot)
@@ -213,6 +226,27 @@ func forward() -> Vector3:
 	return (Basis(Vector3.UP, rotation.y) * Basis(Vector3.RIGHT, pitch) * Vector3.FORWARD).normalized()
 
 
+func brain_yaw() -> float:
+	return fposmod(-rad_to_deg(rotation.y), 360.0)
+
+
+func set_team_id(new_team: int, new_color: Color) -> void:
+	team = new_team
+	color = new_color
+	if _tag != null:
+		_tag.modulate = color.lightened(0.2)
+
+
+func set_yielded(on: bool) -> void:
+	yielded = on
+	if on:
+		no_respawn = true
+		for k in ["move", "fire", "crouch", "jump", "sprint", "parry", "dash", "reload"]:
+			ctrl[k] = Vector2.ZERO if k == "move" else false
+	if _tag != null:
+		_tag.text = ("%s [YIELDED]" % fname) if on else fname
+
+
 func say(text: String, seconds := 4.5) -> void:
 	if text == "":
 		return
@@ -226,9 +260,11 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not is_human or brain != null or not alive or (arena != null and arena.paused):
 		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		var sens := MOUSE_SENS * (_cam.fov / FOV if _cam != null else 1.0)   # slower turning when zoomed in
+		var fov_base := clampf(float(Session.get_setting("fov", FOV)), 55.0, 100.0)
+		var sens := MOUSE_SENS * float(Session.get_setting("mouse_sens", 1.0)) * (_cam.fov / fov_base if _cam != null else 1.0)
+		var y_sign := -1.0 if bool(Session.get_setting("invert_y", false)) else 1.0
 		rotation.y -= event.relative.x * sens
-		pitch = clampf(pitch - event.relative.y * sens, -1.2, 1.0)
+		pitch = clampf(pitch - event.relative.y * sens * y_sign, -1.2, 1.0)
 	elif event is InputEventKey and event.pressed and not event.echo:
 		if event.physical_keycode == KEY_V:
 			first_person = not first_person
@@ -280,7 +316,7 @@ func _physics_process(delta: float) -> void:
 	if net_mode == "remote" or net_mode == "puppet":
 		_net_follow(delta)
 		return
-	if not alive or (arena != null and not arena.running()):
+	if not alive or yielded or (arena != null and not arena.running()):
 		velocity.x = 0.0
 		velocity.z = 0.0
 		if not is_on_floor():
@@ -288,8 +324,8 @@ func _physics_process(delta: float) -> void:
 			move_and_slide()
 		scoped = false
 		_update_camera(delta)
-		gun.visible = alive and _zoom < 0.6
-		_visual.animate(delta, 0.0, false, not alive)
+		gun.visible = alive and not yielded and _zoom < 0.6
+		_visual.animate(delta, 0.0, yielded, not alive)
 		return
 	if brain != null:
 		brain.control(self, delta)
@@ -320,7 +356,7 @@ func _physics_process(delta: float) -> void:
 	velocity.x = dir.x * speed
 	velocity.z = dir.z * speed
 	if not is_on_floor():
-		velocity.y = maxf(velocity.y - 9.8 * 1.6 * delta, -30.0)
+		velocity.y = maxf(velocity.y - 9.8 * 1.6 * gravity_scale * delta, -30.0)
 	elif bool(ctrl["jump"]) and not crouching:
 		velocity.y = JUMP
 	else:
@@ -337,7 +373,8 @@ func _physics_process(delta: float) -> void:
 	if bool(ctrl["fire"]):
 		_fire()
 	_pivot.position.y = move_toward(_pivot.position.y, CROUCH_EYE if crouching else EYE, delta * 2.8)   # with the body
-	_pivot.rotation.x = pitch
+	_recoil = move_toward(_recoil, 0.0, delta * 0.14)
+	_pivot.rotation.x = clampf(pitch + _recoil, -1.25, 1.05)
 	_update_camera(delta)
 	_aim_visual()
 	var lv := Basis(Vector3.UP, rotation.y).inverse() * velocity
@@ -356,7 +393,7 @@ func _update_camera(delta: float) -> void:
 		_was_scoped = scoped and alive
 		Sfx.play("scope_in" if _was_scoped else "scope_out", -4.0, 0.02)
 	var k := _zoom * _zoom * (3.0 - 2.0 * _zoom)                       # smoothstep
-	_cam.fov = lerpf(FOV, SCOPE_FOV, k)
+	_cam.fov = lerpf(clampf(float(Session.get_setting("fov", FOV)), 55.0, 100.0), SCOPE_FOV, k)
 	var length := 0.0 if first_person else 3.6
 	var side := 0.0 if first_person else 0.55
 	_arm.spring_length = lerpf(length, 0.0, k)
@@ -497,6 +534,10 @@ func fire_from(from: Vector3, dir: Vector3) -> void:
 	var target = hit.get("collider")
 	if target != null and target != self and target.has_method("take_hit") and arena != null:
 		arena.on_hit(self, target, DAMAGE)
+	elif target != null and target.has_method("break_hit"):
+		target.break_hit(DAMAGE, end)
+	if not hit.is_empty():
+		Vfx.impact(get_parent(), end, hit.get("normal", Vector3.UP), target != null and target.has_method("take_hit"), color)
 	Tracer.spawn(get_parent(), gun.muzzle_position(), end, color.lightened(0.35))
 	gun.kick()
 	_shot_sound(gun.muzzle_position())
@@ -549,12 +590,20 @@ func _fire() -> void:
 	# Through the scope the rifle is hidden: the tracer starts just below and right of the eye, so it
 	# streaks in from the edge of the lens to the target (from the eye itself it would be a dot).
 	var muzzle: Vector3 = gun.muzzle_position() if _zoom < 0.6 else _cam.global_transform * SCOPE_TRACER_FROM
+	if _own():
+		_recoil = minf(0.06, _recoil + 0.015)
 	if net_mode == "own":
 		# a joining PC: the host decides what this hits; draw the shot here at once
 		var q1 := PhysicsRayQueryParameters3D.create(from, from + dir * RANGE, LAYER_WORLD | LAYER_FIGHTERS)
 		q1.exclude = [get_rid()]
 		var h1 := get_world_3d().direct_space_state.intersect_ray(q1)
-		Tracer.spawn(get_parent(), muzzle, h1.get("position", from + dir * RANGE), color.lightened(0.35))
+		var end1: Vector3 = h1.get("position", from + dir * RANGE)
+		if not h1.is_empty():
+			var c1 = h1.get("collider")
+			Vfx.impact(get_parent(), end1, h1.get("normal", Vector3.UP), c1 != null and c1.has_method("take_hit"), color)
+			if c1 != null and c1.has_method("break_hit"):
+				c1.break_hit(DAMAGE, end1)
+		Tracer.spawn(get_parent(), muzzle, end1, color.lightened(0.35))
 		gun.kick()
 		_shot_sound(muzzle)
 		_impact_sound(h1)
@@ -577,7 +626,11 @@ func _fire() -> void:
 		var end: Vector3 = hit.get("position", from + d * RANGE)
 		var target = hit.get("collider")
 		if target != null and target != self and target.has_method("take_hit") and arena != null:
-			arena.on_hit(self, target, DAMAGE)
+			arena.on_hit(self, target, DAMAGE * damage_mult)
+		elif target != null and target.has_method("break_hit"):
+			target.break_hit(DAMAGE * damage_mult, end)
+		if not hit.is_empty():
+			Vfx.impact(get_parent(), end, hit.get("normal", Vector3.UP), target != null and target.has_method("take_hit"), color)
 		Tracer.spawn(get_parent(), muzzle, end, color.lightened(0.35) if triple_t <= 0.0 else Color(1.0, 0.5, 0.9))
 		_impact_sound(hit)
 		if arena != null:
@@ -624,6 +677,7 @@ func take_hit(amount: float) -> float:
 		shield_t = 0.0
 		speed_t = 0.0
 		triple_t = 0.0
+		Vfx.elim(get_parent(), global_position + Vector3(0, 1.0, 0), color)
 	return dealt
 
 
@@ -634,6 +688,7 @@ func respawn_at_point(p: Vector3, yaw: float) -> void:
 	velocity = Vector3.ZERO
 	hp = max_hp
 	alive = true
+	yielded = false
 	ammo = MAG
 	reserve = START_RESERVE
 	reload_timer = 0.0

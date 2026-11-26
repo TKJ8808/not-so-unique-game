@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-89e31f17317f661e8c12
 """Simulation pretraining for LinUCB -> data/policies/policy_v001.{npz,json}
 
     python -m sim.train --careers 64 --workers 16

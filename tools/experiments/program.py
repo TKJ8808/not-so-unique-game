@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-f9d423d4d31c0b63c134
 """The experiment program: every stage, with disjoint seed ranges.
 
     python -m tools.experiments.program fixed      # fixed plan x archetype x skill sweep -> oracle table

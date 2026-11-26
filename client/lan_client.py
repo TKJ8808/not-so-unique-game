@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-bb3203c0057baf098765
 """LAN client: join a game hosted on another PC on the same network, and play in it.
 
 The host runs the match. This side:

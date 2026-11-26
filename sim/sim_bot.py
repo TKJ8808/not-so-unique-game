@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-54c3c449581537247677
 """Plan-executing bot for the simulator.
 
 Movement modes (experiment factor A):

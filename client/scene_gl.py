@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-0b6ffd90cadd974ba503
 """OpenGL scene for the desktop client, drawn with the game's own Renderer3D.
 
 Fighters and bots use the box models in client/models.py (the same ones the software renderer

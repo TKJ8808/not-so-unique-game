@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-7f74ff06bb3efab30c84
 """Client <-> brain coordinate conversion.
 
 Brain frame: meters, y up, ground plane (x, z). Yaw in degrees with forward =

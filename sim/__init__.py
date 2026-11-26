@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-33c6c158edac957aa5cc
 """Headless Adaptive Arena simulator.
 
 Runs the game's arena generation, player physics and weapons without a window

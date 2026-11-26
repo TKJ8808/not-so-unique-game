@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-358180da33f72cf987a3
 import pygame
 from OpenGL.GL import *
 from OpenGL.GLU import *

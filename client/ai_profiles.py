@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-bd1e8142ce8e9dbc8907
 """Which AI to play against: find local models and servers, keep cloud profiles and keys.
 
 Sources, in the order the menu lists them:

@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-426b4677da2bfa9ca78a
 extends Node3D
 ## Adaptive Arena 3D: one player against a squad of bots in a small open world. The bots are led by
 ## the Python brain server (server/app.py): it reads how you play, picks a counter plan every
@@ -73,23 +75,29 @@ func _ready() -> void:
 	best = maxi(level, saved_best())
 	if rules.has("round_s") and not args.has("round-s"):
 		round_s = float(rules["round_s"])
-	world = World.new()
-	world.process_mode = Node.PROCESS_MODE_PAUSABLE
-	add_child(world)
-	world.build(seed_value, str(args.get("map", rules.get("map", "city"))))
-	Sfx.ambience("ambient_city", -2.0 if world.map == "city" else -6.0)
+	var map_name := str(args.get("map", rules.get("map", "city")))
 	hud = Hud.new()
 	hud.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(hud)
+	hud.show_loading("COMMANDER BRIEFING", "Deploying %s battlefield..." % ("Open hills" if map_name == "wilds" else "City streets"), 0.20)
+	if DisplayServer.get_name() != "headless":
+		await get_tree().process_frame
+	world = World.new()
+	world.process_mode = Node.PROCESS_MODE_PAUSABLE
+	add_child(world)
+	world.build(seed_value, map_name)
+	Sfx.ambience("ambient_city", -2.0 if world.map == "city" else -6.0)
 	link = Link.new()
 	link.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(link)
 	link.plan_received.connect(_on_plan)
 	link.orders_received.connect(_on_orders)
 	link.broadcast_received.connect(hud.say)
+	link.coach_received.connect(_on_coach_note)
 	link.broadcast_received.connect(func(_text): Sfx.play("comms", -6.0))   # the commander's callout
 	link.status_changed.connect(hud.status)
 	link.summary_received.connect(_on_summary)
+	hud.show_loading("WEAVING SQUAD PATHS", "Mapping cover & patrol vectors...", 0.58)
 	# the navigation map is usable only after the navigation server has synced it once
 	var map: RID = get_world_3d().navigation_map
 	for _i in 240:
@@ -107,7 +115,9 @@ func _ready() -> void:
 			llm = {"preset": args["llm-preset"], "model": args["llm-model"], "api_key": args["llm-key"]}
 		link.configure(args.get("brain-url", "ws://127.0.0.1:8000/v1/ws"), _read_key(), llm, func(): return t)
 		link.start()
+	hud.show_loading("SPAWNING SQUAD", "Commander link live — entering arena...", 0.92)
 	_new_match()
+	hud.hide_loading(args.has("screenshot"))
 	if not args.has("autoplay") and DisplayServer.get_name() != "headless":
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	_started = true
@@ -373,6 +383,12 @@ func _on_orders(orders: Array) -> void:
 		for b in bots:
 			if b.bot_id == str(o.get("bot_id", "")):
 				b.set_order(o)
+
+
+func _on_coach_note(note: Dictionary) -> void:
+	var lesson := str(note.get("lesson", "")).strip_edges()
+	if lesson != "":
+		hud.say("Coach: " + lesson)
 
 
 func _on_summary(summary: Dictionary) -> void:

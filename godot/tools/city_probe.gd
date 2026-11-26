@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-5a5fb9f53d9670cea159
 extends SceneTree
 ## Maps the city: for a grid of points, casts a ray down from the sky and records what it hits first.
 ## Saves a top-down picture (street = grey, roof/overhang = red, the plain outside the street pack =

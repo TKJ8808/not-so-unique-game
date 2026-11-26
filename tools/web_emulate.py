@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-97390aae909e07cd3d8c
 """Run the browser build's code path on the desktop, with a fake browser bridge.
 
     python -m tools.web_emulate --url ws://127.0.0.1:8010/v1/ws --seconds 30

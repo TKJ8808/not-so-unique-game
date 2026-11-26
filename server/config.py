@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-7554dae10c80c4eeb355
 """Server configuration. Paths live under BRAIN_DATA_DIR (default: <repo>/data).
 
 data/server_config.json (optional) overrides any field of Settings, e.g.

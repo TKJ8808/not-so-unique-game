@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-87b0d7d6b8f69a28a883
 """Browser transport (pygbag): the page's own WebSocket and fetch, driven from Python.
 
 Python only calls JavaScript functions with strings and reads strings back (the same pattern

@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-6f2c13cbfc322d96807a
 """LLM commander: turns the bandit's chosen counter plan into per-bot orders.
 
 The policy decides the plan; the LLM only chooses, per bot, among the actions the

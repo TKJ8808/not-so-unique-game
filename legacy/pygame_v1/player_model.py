@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-b9f8b60e6491cbcb8a09
 import math
 import collections
 from vector_db import VECTOR_FEATURE_NAMES

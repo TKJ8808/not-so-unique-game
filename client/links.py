@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-7213ae5a4bb9f22a0be7
 """Brain links: where the bots' plan and orders come from.
 
 Both links are driven the same way as sim/engine.py::run_match drives MatchBrain:

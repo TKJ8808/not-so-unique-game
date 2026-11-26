@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-1cbed117c2e06964aa3d
 extends Node
 ## Autoload "Lan": multiplayer fights over Colyseus (server/colyseus/index.js, the official
 ## Colyseus Godot SDK in addons/colyseus).

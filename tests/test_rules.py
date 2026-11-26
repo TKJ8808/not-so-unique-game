@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-8a47673052483f4428c1
 import pytest
 
 from brain.rules import RuleError, compile_condition, evaluate

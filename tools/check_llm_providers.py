@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-92ec3503057b8f5a7182
 """Offline self-check of the model adapters: fake HTTP servers, no network, no real keys.
 
     python -m tools.check_llm_providers

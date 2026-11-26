@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-abee7b70670446891a3b
 from typing import Dict, Any, List
 from .rl_agent import RLAgent
 from .irl_agent import IRLAgent

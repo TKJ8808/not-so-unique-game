@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-0223044ebd0d6c0cbb6b
 extends MeshInstance3D
 ## A bullet tracer: a glowing streak from the muzzle to where the round stopped, fading out in an
 ## eighth of a second. It is a flat strip turned to face the camera, about PIXELS wide on screen at

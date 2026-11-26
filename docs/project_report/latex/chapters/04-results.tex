@@ -1,0 +1,575 @@
+% Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+% Original work of Tarun Kumar Jain. Signature: EM3-785696cb79f291dfa247
+% Generated from tools/report/content_*.py by tools/report/thesis_export.py.
+
+\chapter{Results and Discussions}\label{toc:58}\label{ch:results}
+
+This chapter presents the testing carried out, the results obtained and a discussion of what they show. All
+learning results are from simulated players.
+
+\section{Testing and Validation}\label{toc:59}
+
+\subsection{Test Strategy}\label{toc:60}
+
+\phantomsection\label{sec:6.1}
+Testing used four levels:
+
+\begin{enumerate}
+  \item unit and integration tests of the Python service, brain and tools;
+  \item headless Godot scripts that compile every script and drive the menus and match flow;
+  \item benchmarks of the LLM paths (validity and latency on game situations);
+  \item controlled experiments in the simulator with pre-declared metrics and statistics.
+\end{enumerate}
+
+A change was accepted only when the Python tests passed and the Godot compile check printed
+COMPILE\_\allowbreak{}OK.
+
+\subsection{Unit and Integration Tests}\label{toc:61}
+
+\phantomsection\label{sec:6.2}
+The final run gave \textbf{118 passed, 1 skipped} in about 20~s (pytest 8.3.3). The skipped test calls a real
+model and runs only when \code{RUN\_\allowbreak{}LLM\_\allowbreak{}TESTS=\allowbreak{}1}.
+Table~\ref{tab:tests} lists the 14 test files. Their 104 test functions expand to 119 cases through
+parametrisation.
+
+\begin{table}[!htbp]
+\centering
+\caption[Python test inventory]{Python test inventory (tests/)}\label{tab:tests}
+\footnotesize\setstretch{1.0}
+\begin{tabularx}{\linewidth}{|>{\RaggedRight\arraybackslash\hsize=0.762\hsize}X|>{\RaggedRight\arraybackslash\hsize=0.381\hsize}X|>{\RaggedRight\arraybackslash\hsize=1.857\hsize}X|}
+\hline
+\textbf{File} & \textbf{Tests} & \textbf{What is checked} \\ \hline
+test\_\allowbreak{}server.py & 22 & protocol v1 handshake, plans and orders, rate limits, consent and deletion, admin key, CORS, player keys \\ \hline
+test\_\allowbreak{}key\_\allowbreak{}pilot.py & 17 & key grammar, stream parser, executor, chords, aim hints, stand-in \\ \hline
+test\_\allowbreak{}brain.py & 16 & features, normalisation, archetypes, LinUCB, priors, reward, plausibility gate \\ \hline
+test\_\allowbreak{}llm.py & 8 & commander prompt, per-request schema, validator, repair, scheduler \\ \hline
+test\_\allowbreak{}local\_\allowbreak{}api.py & 7 & loopback-only routes, local key, AI test, fighter socket, call log \\ \hline
+test\_\allowbreak{}sim.py & 7 & simulator determinism, fighters, matches end, agents \\ \hline
+test\_\allowbreak{}ai\_\allowbreak{}keys.py & 6 & keyring storage, legacy key migration \\ \hline
+test\_\allowbreak{}model\_\allowbreak{}catalog.py & 6 & catalog, checksum-verified download, cancel, delete \\ \hline
+test\_\allowbreak{}experiments.py & 5 & covering array, bootstrap, Holm correction, report \\ \hline
+test\_\allowbreak{}rules.py & 5 & safe rule evaluator rejects unsafe expressions \\ \hline
+test\_\allowbreak{}answer\_\allowbreak{}base.py & 2 & situation validation; answer base learns, gates and saves \\ \hline
+test\_\allowbreak{}authorship.py & 1 & every source file carries the authorship header \\ \hline
+test\_\allowbreak{}backup.py & 1 & data backup and restore \\ \hline
+test\_\allowbreak{}llm\_\allowbreak{}real.py & 1 (skipped) & a real model call (opt-in) \\ \hline
+\end{tabularx}
+\end{table}
+
+\subsection{Game Client Tests}\label{toc:62}
+
+\phantomsection\label{sec:6.3}
+\begin{itemize}\RaggedRight
+  \item \textbf{Compile check} (\code{godot/\allowbreak{}tools/\allowbreak{}check.\allowbreak{}ps1}): every
+    GDScript compiles in the running game, with the autoloads loaded. Result: COMPILE\_\allowbreak{}OK.
+  \item \textbf{Commander exit test} (\code{test\_\allowbreak{}commander\_\allowbreak{}exit.\allowbreak{}gd}):
+    13 of 13 checks passed. The checks cover pause and resume (nothing moves while paused), the HUD, the loss
+    and win reports, Next level, the final level and Back to menu. The headless engine prints warnings about
+    leaked resources when it exits; they come from freeing the scene at shutdown and do not affect the checks
+    (exit code 0).
+  \item \textbf{Bot matches:} 60~s matches between playbook fighters, one on each map, produced 12 and 13
+    kills with no script errors. This shows that navigation, shooting and respawn work on both maps.
+  \item \textbf{Visual checks:} scripted screenshot tours of the menus, both maps and the HUD
+    (Chapter~\ref{ch:results}).
+\end{itemize}
+
+\subsection{Simulation Experiments}\label{toc:63}
+
+\phantomsection\label{sec:6.4}
+The Commander policy was evaluated in the simulator against scripted players of the six archetypes, with skill
+drawn from [0.2, 0.9]. One \emph{career} is a persistent policy facing 10 simulated players for 3 levels each
+(30 matches); in the fixed-plan sweep a career had 15 matches. Careers are the independent units for
+confidence intervals. The primary metric, \emph{match flow}, is the product of engagement and the reward band
+applied to the whole-match advantage (Equation~\eqref{eq:flow}). Engagement is $\min(1,\,V/0.5)$, where $V$ is
+the combat volume. Because of this factor, avoiding fights scores close to 0.
+
+\begin{equation}
+  \mathrm{flow}=\min\left(1,\frac{V}{0.5}\right)\cdot r(a_{\mathrm{match}}),\qquad V=\frac{D_{\mathrm{dealt}}}{H_{\mathrm{bots}}}+\frac{D_{\mathrm{taken}}}{H_{\mathrm{player}}}
+  \label{eq:flow}
+\end{equation}
+
+The study ran in stages (Table~\ref{tab:stages}). A pairwise covering array~\cite{cohen1997} screened 11
+factors with 29 configurations instead of the 314,928 of the full grid. Successive halving kept the most
+promising cells, and a confirmation stage compared the finalists with baselines on 100 careers each. Seeds are
+disjoint between stages and shared within a stage, so comparisons are paired. Differences are reported with
+bootstrap 95\% confidence intervals~\cite{efron1993}, and primary comparisons are
+Holm-corrected~\cite{holm1979}.
+
+\begin{table}[!htbp]
+\centering
+\caption[Simulation stages]{Simulation stages (docs/report/simulation\_\allowbreak{}results.md)}\label{tab:stages}
+\footnotesize\setstretch{1.0}
+\begin{tabularx}{\linewidth}{|>{\RaggedRight\arraybackslash\hsize=1.270\hsize}X|>{\RaggedRight\arraybackslash\hsize=0.508\hsize}X|>{\RaggedRight\arraybackslash\hsize=0.571\hsize}X|>{\RaggedRight\arraybackslash\hsize=1.651\hsize}X|}
+\hline
+\textbf{Stage} & \textbf{Careers} & \textbf{Matches} & \textbf{Purpose} \\ \hline
+Fixed plan x archetype sweep & 1,152 & 17,280 & each plan against each archetype and skill band \\ \hline
+Screening (covering array) & 2,040 & 61,200 & main effects and interactions of 11 factors \\ \hline
+Policy x reward x movement grid & 960 & 28,800 & the strongest factors in full \\ \hline
+Successive halving (2 rounds) & 2,160 & 64,800 & narrow down the candidate cells \\ \hline
+Confirmation & 1,800 & 54,000 & finalists against baselines, 100 careers each \\ \hline
+\textbf{Total} & \textbf{8,112} & \textbf{226,080} & 1,620,220 decision windows \\ \hline
+\end{tabularx}
+\end{table}
+
+\subsection{LLM Benchmarks}\label{toc:64}
+
+\phantomsection\label{sec:6.5}
+\begin{itemize}
+  \item \textbf{Commander:} 60 game states taken from simulated matches with random plans, run through three
+    output modes: free text, a generic JSON grammar and the per-request roster grammar. Measured: the share of
+    valid answers, latency and tokens per second.
+  \item \textbf{Load test:} 6 simultaneous clients on one AI service, counting valid orders, latency and
+    errors.
+  \item \textbf{Fighter duels:} 32 duels between Qwen2.5-1.5B in tactics mode and the playbook.
+  \item \textbf{Key mode:} 4 prompt formats, 3 models, 20--60 situations each. Measured: valid answers, how
+    often the answer followed the aim hint, the time to the first key and the time to the whole answer.
+\end{itemize}
+
+\subsection{Latency Architecture Experiments}\label{toc:65}
+
+\phantomsection\label{sec:6.6}
+{\RaggedRight Five ways of covering the model's delay (arms) were compared with today's game, in real-time duels against the
+playbook standing in for a human player (Table~\ref{tab:arms}). The arms came from three sources: a design
+review (the panel plan), the AI coding assistant used in the project, Kiro (the Kiro plan), and team member
+Tarun Kumar Jain (the user plans). The names are kept as they appear in the logs and figures. All arms are
+implemented in \code{client/\allowbreak{}key\_\allowbreak{}pilot\_\allowbreak{}lab.\allowbreak{}py} and share
+the prompt, grammar, streaming and key executor of the game's key pilot. Seeds were paired across arms.\par}
+
+\begin{table}[!htbp]
+\centering
+\caption[Arms of the latency-architecture experiments]{Arms of the latency-architecture experiments (client/key\_\allowbreak{}pilot\_\allowbreak{}lab.py)}\label{tab:arms}
+\footnotesize\setstretch{1.0}
+\begin{tabularx}{\linewidth}{|>{\RaggedRight\arraybackslash\hsize=0.762\hsize}X|>{\RaggedRight\arraybackslash\hsize=1.143\hsize}X|>{\RaggedRight\arraybackslash\hsize=1.095\hsize}X|}
+\hline
+\textbf{Arm} & \textbf{When the model's keys run out} & \textbf{Other features} \\ \hline
+Base (today's game) & the scripted playbook drives after 0.3~s & full-information situation text \\ \hline
+Panel plan (fairness first) & the fighter stands still & view cone, limited hearing, aim-hint noise, 0.22~s reaction floor, honest logging \\ \hline
+Kiro plan (latency first) & the model's own last move for up to 1~s (glide), then still & panel fairness, aim lead by the expected delay, staggered requests \\ \hline
+User plan (signature cache) & a cached full answer for the situation signature, else glide & Kiro plan features; the cache is checked against each live answer \\ \hline
+User plan v2 (kNN first action) & the first action of the nearest cached situations, else glide & cache built in batches; only the first action is served \\ \hline
+Hybrid & glide; from 0.4~s a cached first action, only for trusted situation types; still after 1~s & requests on a rate budget, spent first on events; panel fairness \\ \hline
+\end{tabularx}
+\end{table}
+
+Each step was recorded by source: live model, cache, glide, idle, or playbook. Per arm and seed, the run
+logged the first-key latency, the age of the situation behind each key press, hit rate, kills minus deaths,
+reaction time, and enjoyment proxies (closeness, competitive windows). Arms were ranked by \emph{soft voting}:
+for each criterion and model, seeds were resampled 4,000 times, the probability that each arm is best was
+counted, and these probabilities were averaged. Three further tools were used:
+
+\begin{itemize}
+  \item \code{slot\_\allowbreak{}bench.\allowbreak{}py}: one shared engine against one engine per fighter,
+    with 1, 2 and 4 fighters;
+  \item \code{batch\_\allowbreak{}cache.\allowbreak{}py}: how many situation types a cache needs, and whether
+    answers given in a batch match answers given one at a time;
+  \item the run itself: 64 matches in run r1, plus 15 matches of 150~s in run r3.
+\end{itemize}
+
+\subsection{Validation Summary}\label{toc:66}
+
+\phantomsection\label{sec:6.7}
+\begin{table}[H]
+\centering
+\caption[Requirements validated and the evidence for each]{Requirements validated and the evidence for each}\label{tab:validation}
+\footnotesize\setstretch{1.0}
+\begin{tabularx}{\linewidth}{|>{\RaggedRight\arraybackslash\hsize=0.857\hsize}X|>{\RaggedRight\arraybackslash\hsize=1.524\hsize}X|>{\RaggedRight\arraybackslash\hsize=0.619\hsize}X|}
+\hline
+\textbf{Requirement} & \textbf{Evidence} & \textbf{Status} \\ \hline
+FR1-FR2 modes and maps & screenshots, bot matches (12 and 13 kills in 60~s) & Met \\ \hline
+FR4-FR5 features and policy & test\_\allowbreak{}brain.py; 8,112-career study & Met (in simulation) \\ \hline
+FR6 commander orders & 60/60 valid; load test 76/76 & Met \\ \hline
+FR7 LLM fighters, Hybrid & key bench; 79 real-time matches & Met; fighter skill is low \\ \hline
+FR8 LAN & two Godot instances on one PC: same score on both (42~s match) & Met on one PC; two real PCs not yet tested \\ \hline
+FR9 consent and deletion & test\_\allowbreak{}server.py & Met in the service; Godot screen missing \\ \hline
+NFR1 latency & first key 0.10~s locally; 0.14~s p95 with 4 fighters (one engine each) & Met locally \\ \hline
+NFR6 fairness & AI reaction (enemy seen to first shot) 0.45--1.76~s with local models, slower than a person; 0.22~s floor and aim noise in Hybrid & Met \\ \hline
+NFR7 reproducibility & seeded runs; generated reports & Met \\ \hline
+\end{tabularx}
+\end{table}
+
+\section{The Running System}\label{toc:67}
+
+\phantomsection\label{sec:7.1}
+Figures~\ref{fig:menu} to~\ref{fig:keycards} show the game as built. All screenshots were captured from the
+running Godot client by its scripted tour and screenshot options.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.92\linewidth]{figures/screens/tour3_main.png}
+\caption[Main menu: five modes and the systems panel]{Main menu: five modes and the systems panel}\label{fig:menu}
+\end{figure}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.92\linewidth]{figures/screens/tour3_setup_duel.png}
+\caption[Duel setup: opponent, AI aim, kill target, control mode, time, map and camera]{Duel setup: opponent, AI aim, kill target, control mode, time, map and camera. The Hybrid control option was added later and is not in this capture}\label{fig:setup}
+\end{figure}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.92\linewidth]{figures/screens/tour3_picker.png}
+\caption[AI picker: the built-in playbook, local model files and cloud models (with the player's key), each with a...]{AI picker: the built-in playbook, local model files and cloud models (with the player's key), each with a Test button}\label{fig:picker}
+\end{figure}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.92\linewidth]{figures/screens/tour3_multiplayer.png}
+\caption[Multiplayer screen: host a fight or join one by address or discovery]{Multiplayer screen: host a fight or join one by address or discovery}\label{fig:mp}
+\end{figure}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.92\linewidth]{figures/screens/city_overview.png}
+\caption[City streets, built in code by city\_\allowbreak{}builder.gd]{City streets, built in code by city\_\allowbreak{}builder.gd}\label{fig:city}
+\end{figure}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.92\linewidth]{figures/screens/city_plaza.png}
+\caption[City streets at street level: cover objects, signs and the central monument]{City streets at street level: cover objects, signs and the central monument}\label{fig:plaza}
+\end{figure}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.92\linewidth]{figures/screens/wilds_overview.png}
+\caption[Open hills: paths, ruins and pickups inside the tree line]{Open hills: paths, ruins and pickups inside the tree line}\label{fig:wilds}
+\end{figure}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.92\linewidth]{figures/screens/hud_ffa2.png}
+\caption[Free-for-all HUD: score bar, AI cards with each fighter's current tactic, kill feed and vitals]{Free-for-all HUD: score bar, AI cards with each fighter's current tactic, kill feed and vitals. This capture predates the current Open hills look}\label{fig:ffa}
+\end{figure}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.92\linewidth]{figures/screens/scope_a.png}
+\caption[4x scope view, with a triple-shot power-up active]{4x scope view, with a triple-shot power-up active}\label{fig:scope}
+\end{figure}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.92\linewidth]{figures/screens/commander_round_end_win.png}
+\caption[Commander round report and campaign track]{Commander round report and campaign track. The win was forced by the automated exit test, so it shows 0 aliens down}\label{fig:cmdwin}
+\end{figure}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.92\linewidth]{figures/screens/commander_pause.png}
+\caption[Commander pause menu: the squad waits until the player resumes]{Commander pause menu: the squad waits until the player resumes}\label{fig:cmdpause}
+\end{figure}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.79\linewidth]{figures/screens/crouch_side.png}
+\caption[Procedural crouch pose (crouch\_\allowbreak{}pose.gd) on the soldier and the alien]{Procedural crouch pose (crouch\_\allowbreak{}pose.gd) on the soldier and the alien}\label{fig:crouch}
+\end{figure}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.92\linewidth]{figures/screens/lat2.png}
+\caption[Key-mode cards in Watch mode: Qwen2.5-1.5B (first key 111~ms median, the model driving 100\% of the time)...]{Key-mode cards in Watch mode: Qwen2.5-1.5B (first key 111~ms median, the model driving 100\% of the time) against Gemini 3.1 Flash-Lite (708~ms, out of keys, 2\%)}\label{fig:keycards}
+\end{figure}
+
+\section{Commander Policy in Simulation}\label{toc:68}
+
+\phantomsection\label{sec:7.2}
+\textbf{The designer's intuition was wrong.} In the fixed sweep, the plan that the designer intended for each
+archetype matched the measured best plan for \textbf{0 of 6} archetypes (Figure~\ref{fig:heat}). For example,
+ZONE\_\allowbreak{}DENIAL was best against RUSHERs, not the intended AMBUSH\_\allowbreak{}CHOKE. This alone
+justifies learning the mapping instead of writing it by hand.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.92\linewidth]{figures/results/fixed_plan_heatmap.png}
+\caption[Match flow of each fixed plan against each archetype (fixed sweep)]{Match flow of each fixed plan against each archetype (fixed sweep) (Source: docs/report/simulation\_\allowbreak{}results.md)}\label{fig:heat}
+\end{figure}
+
+The screening main effects (Figure~\ref{fig:effects}) show that bot movement mattered most. BFS path-following
+scored 0.736, A* 0.672 and straight-line movement 0.626~\cite{hart1968}. The no-prior LinUCB variant (0.714)
+scored highest among the policy variants, and the designer table lowest (0.612).
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=1.00\linewidth]{figures/results/screen_main_effects.png}
+\caption[Screening main effects on match flow, with 95\% confidence intervals]{Screening main effects on match flow, with 95\% confidence intervals}\label{fig:effects}
+\end{figure}
+
+\begin{table}[!htbp]
+\centering
+\caption[Confirmation stage: paired differences in match flow (Holm-adjusted p)]{Confirmation stage: paired differences in match flow (Holm-adjusted p)}\label{tab:gate2}
+\footnotesize\setstretch{1.0}
+\begin{tabularx}{\linewidth}{|>{\RaggedRight\arraybackslash\hsize=1.406\hsize}X|>{\RaggedRight\arraybackslash\hsize=1.172\hsize}X|>{\RaggedRight\arraybackslash\hsize=0.781\hsize}X|>{\RaggedRight\arraybackslash\hsize=0.703\hsize}X|>{\RaggedRight\arraybackslash\hsize=0.938\hsize}X|}
+\hline
+\textbf{Learned policy (environment)} & \textbf{vs designer} & \textbf{vs random} & \textbf{vs legacy} & \textbf{vs oracle (95\% CI)} \\ \hline
+default LinUCB (A*, 20~s window) & \textbf{+0.088} [0.074, 0.102] ($p<0.001$) & \textbf{+0.027} ($p<0.001$) & \textbf{+0.026} ($p<0.001$) & $-$0.053 [$-$0.065, $-$0.038] \\ \hline
+default LinUCB (BFS, 10~s) & \textbf{+0.070} [0.055, 0.084] ($p<0.001$) & +0.015 (p 0.30, n.s.) & +0.014 (n.s.) & $-$0.004 [$-$0.016, +0.008] \\ \hline
+default LinUCB (BFS, 20~s) & \textbf{+0.052} [0.039, 0.064] ($p<0.001$) & +0.011 (p 0.37, n.s.) & \textbf{+0.019} (p 0.026) & $-$0.014 [$-$0.026, $-$0.002] \\ \hline
+FINAL1 tuned (BFS, 10~s) & \textbf{+0.064} [0.053, 0.075] ($p<0.001$) & +0.010 (n.s.) & +0.009 (n.s.) & $-$0.009 [$-$0.020, +0.002] \\ \hline
+\end{tabularx}
+\tablesource{Source: docs/report/simulation\_\allowbreak{}results.md, section 6; 95\% bootstrap CIs in brackets}
+\end{table}
+
+Table~\ref{tab:gate2} gives the confirmation results. Every learned policy beat the designer table clearly.
+Against a uniformly random policy, the default LinUCB won only in the A* environment (+0.027). In the BFS
+environments the difference was not significant. All learned policies stayed below the oracle, which knows
+each simulated player's true type and skill. The learning curves (Figure~\ref{fig:curves}) are flat within a
+career: most of the benefit comes from the warm start and the plan menu, not from fast per-player learning.
+The policies chose plans with normalised entropy 0.98--1.00, against 0.77 for the oracle. That is, they
+explore almost uniformly at the default temperature.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.95\linewidth]{figures/results/learning_curves.png}
+\caption[Match flow by simulated player within a career (confirmation stage)]{Match flow by simulated player within a career (confirmation stage)}\label{fig:curves}
+\end{figure}
+
+\begin{table}[!htbp]
+\centering
+\caption[Off-policy estimates from 17,285 windows logged by the random policy]{Off-policy estimates from 17,285 windows logged by the random policy}\label{tab:ope}
+\small\setstretch{1.0}
+\begin{tabularx}{\linewidth}{|>{\RaggedRight\arraybackslash\hsize=1.929\hsize}X|>{\RaggedRight\arraybackslash\hsize=0.536\hsize}X|>{\RaggedRight\arraybackslash\hsize=0.536\hsize}X|}
+\hline
+\textbf{Target policy} & \textbf{IPS} & \textbf{SNIPS} \\ \hline
+random (sanity check) & 0.386 & 0.386 \\ \hline
+designer table (predicted archetype) & 0.354 & 0.368 \\ \hline
+measured-best table (predicted archetype) & 0.365 & 0.399 \\ \hline
+pre-trained LinUCB, greedy (policy\_\allowbreak{}v001) & 0.403 & 0.398 \\ \hline
+\end{tabularx}
+\end{table}
+
+The off-policy estimates (Table~\ref{tab:ope}) agree with the live comparison. The pre-trained policy has the
+highest IPS estimate, and the designer table the lowest.
+
+\section{Player Modelling}\label{toc:69}
+
+\phantomsection\label{sec:7.3}
+\begin{table}[H]
+\centering
+\caption[Archetype label accuracy (session EMA, live matches)]{Archetype label accuracy (session EMA, live matches)}\label{tab:archacc}
+\small\setstretch{1.0}
+\begin{tabularx}{\linewidth}{|>{\RaggedRight\arraybackslash\hsize=1.500\hsize}X|>{\RaggedRight\arraybackslash\hsize=0.750\hsize}X|>{\RaggedRight\arraybackslash\hsize=0.750\hsize}X|}
+\hline
+\textbf{True archetype} & \textbf{Accuracy} & \textbf{Windows} \\ \hline
+RUSHER & 0.965 & 55,923 \\ \hline
+CAMPER & 0.983 & 60,920 \\ \hline
+FLANKER & 0.951 & 94,883 \\ \hline
+LONG\_\allowbreak{}RANGE & 0.870 & 88,883 \\ \hline
+PANICKER & 0.997 & 87,130 \\ \hline
+METHODICAL & 0.932 & 49,018 \\ \hline
+\end{tabularx}
+\end{table}
+
+The labels were 87--100\% accurate against the scripted players (Table~\ref{tab:archacc}). Unsupervised
+clustering of the same features at $k=6$ reached an adjusted Rand index (ARI) of 0.598 and a silhouette score
+of 0.304, so the archetypes are separable but overlap. These figures are optimistic, because scripted agents
+differ by construction. An audit of the old game's 30-dimensional vectors found 11 dimensions that carried no
+information. That finding led to the 22 defined features.
+
+\section{LLM Commander}\label{toc:70}
+
+\phantomsection\label{sec:7.4}
+\begin{table}[H]
+\centering
+\caption[Commander LLM results (Qwen2.5-1.5B Q4, RTX 4060)]{Commander LLM results (Qwen2.5-1.5B Q4, RTX 4060)}\label{tab:cmdllm}
+\footnotesize\setstretch{1.0}
+\begin{tabularx}{\linewidth}{|>{\RaggedRight\arraybackslash\hsize=0.698\hsize}X|>{\RaggedRight\arraybackslash\hsize=1.302\hsize}X|}
+\hline
+\textbf{Measurement} & \textbf{Result} \\ \hline
+Per-request roster grammar & 60/60 valid; p50 2.96~s, p95 4.47~s; 21 tokens/s; agreed with the template order 62\% of the time \\ \hline
+Generic JSON grammar & 0.55 valid \\ \hline
+Free text & 0.483 valid, at 92 tokens/s \\ \hline
+Load test, 6 clients & 76/76 valid; p50 2.0~s, p95 4.1~s; LLM orders in 39\% of windows; 0 errors \\ \hline
+Live brain.db (44 matches, 120 windows) & LLM-order windows (86): mean reward 0.487, counter-effect 0.54 (29 windows with a measure); template windows (34): 0.441, 0.34 (12). Observational only; not randomised. \\ \hline
+\end{tabularx}
+\end{table}
+
+Constraining the grammar to the actual roster made every answer executable (Table~\ref{tab:cmdllm}).
+Generation was slower, but it stays well inside the 8~s cadence. The LLM-order windows scored higher rewards
+in live play, but which windows got LLM orders was not randomised. The difference is therefore not a causal
+estimate.
+
+\section{LLM Fighters}\label{toc:71}
+
+\phantomsection\label{sec:7.5}
+\begin{table}[H]
+\centering
+\caption[Key-mode prompt formats and models (first key and whole answer are medians)]{Key-mode prompt formats and models (first key and whole answer are medians)}\label{tab:keybench}
+\footnotesize\setstretch{1.0}
+\begin{tabularx}{\linewidth}{|>{\RaggedRight\arraybackslash\hsize=1.905\hsize}X|>{\RaggedRight\arraybackslash\hsize=0.635\hsize}X|>{\RaggedRight\arraybackslash\hsize=0.952\hsize}X|>{\RaggedRight\arraybackslash\hsize=0.714\hsize}X|>{\RaggedRight\arraybackslash\hsize=0.794\hsize}X|}
+\hline
+\textbf{Format, model} & \textbf{Valid} & \textbf{Followed aim hint} & \textbf{First key} & \textbf{Whole answer} \\ \hline
+now, Qwen2.5-1.5B (local) & 60/60 & 13/30 & 0.10~s & 0.30~s \\ \hline
+compact\_\allowbreak{}packed, Qwen2.5-1.5B & 60/60 & 11/30 & 0.21~s & 0.44~s \\ \hline
+now, Gemini 3.1 Flash-Lite (cloud) & 20/20 & 10/10 & 1.24~s & 1.28~s \\ \hline
+tight\_\allowbreak{}packed, Gemini 3.1 Flash-Lite & 20/20 & 6/10 & 4.28~s & 4.29~s \\ \hline
+\end{tabularx}
+\tablesource{Source: docs/report/key\_\allowbreak{}mode\_\allowbreak{}latency.md}
+\end{table}
+
+The local model answers in about 0.10~s, below typical human reaction time. Shorter, packed prompts were
+slower, not faster (Table~\ref{tab:keybench}). In tactics mode, Qwen2.5-1.5B won 12 of 32 duels against the
+playbook, which won 20 ($p=0.22$). Kills were 114 against 137, and 743 of 744 answers were usable. In key mode
+the model is fast but weak. Adding the aim lead and glide raised its hit rate from 2.6\% to 4.2\%, and kills
+against the playbook changed from 0:39 to 2:42. The playbook itself hits about 42--48\% of its shots. A probe
+of 42 Gemini requests saw no HTTP 429 even with 4 in flight, but it saw stalls of 5--22~s and no cached prompt
+tokens.
+
+\section{Latency Architectures}\label{toc:72}
+
+\phantomsection\label{sec:7.6}
+Run r1 played 64 real-time matches: today's game (base) and three plans (panel, Kiro and User cache), each
+with Qwen2.5 0.5B, 1.5B and 3B and with Gemini 3.1 Flash-Lite. Figure~\ref{fig:control} shows which source
+drove the fighter. With local models the live model drove 97--99\% of the time in every arm, and the first key
+arrived after 0.10--0.15~s (Figure~\ref{fig:latency}). With Gemini on the free key, the playbook drove 92\% of
+the time in the base arm. Without the playbook, the fighter stood idle 60--86\% of the time. When the user
+plan's cache was checked against the live answer, the two gave the same full answer in 2 of 10 checks (20\%)
+with Qwen2.5-0.5B, 1 of 7 (14\%) with 1.5B and 8 of 15 (53\%) with 3B.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=1.00\linewidth]{figures/results/r1_control_share.png}
+\caption[Who drove the fighter, by model and arm (run r1)]{Who drove the fighter, by model and arm (run r1)}\label{fig:control}
+\end{figure}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.95\linewidth]{figures/results/r1_latency.png}
+\caption[Median time to the model's first key (run r1, log scale)]{Median time to the model's first key (run r1, log scale)}\label{fig:latency}
+\end{figure}
+
+The largest measured gain did not come from any of the three plans. It came from giving each fighter its own
+engine (Figure~\ref{fig:slots}, Table~\ref{tab:slots}). With one shared engine, four fighters queued behind
+one lock.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.83\linewidth]{figures/results/r1_slot_bench.png}
+\caption[First-key latency with 1, 2 and 4 LLM fighters on one GPU]{First-key latency with 1, 2 and 4 LLM fighters on one GPU}\label{fig:slots}
+\end{figure}
+
+\begin{table}[!htbp]
+\centering
+\caption[Several fighters on one GPU (Qwen2.5-1.5B)]{Several fighters on one GPU (Qwen2.5-1.5B)}\label{tab:slots}
+\small\setstretch{1.0}
+\begin{tabularx}{\linewidth}{|>{\RaggedRight\arraybackslash\hsize=0.517\hsize}X|>{\RaggedRight\arraybackslash\hsize=1.241\hsize}X|>{\RaggedRight\arraybackslash\hsize=1.241\hsize}X|}
+\hline
+\textbf{Fighters} & \textbf{Shared engine p50 / p95} & \textbf{One engine per fighter p50 / p95} \\ \hline
+1 & 0.087 / 0.096~s & 0.093 / 0.097~s \\ \hline
+2 & 0.092 / 1.565~s & 0.090 / 0.095~s \\ \hline
+4 & 0.551 / 2.526~s & 0.103 / 0.139~s \\ \hline
+\end{tabularx}
+\end{table}
+
+Of the free OpenRouter models, only Nemotron 3.5 Lightning answered: 10/10 valid, first key 0.76~s. The free
+tier's limit of 20 requests per minute and 50 per day cannot support a real-time
+match~\cite{openrouterlimits}. On the NVIDIA API key, most models were not available to the account (HTTP
+404), and the rest timed out or took 30~s.
+
+\section{Batch-built Answer Cache}\label{toc:73}
+
+\phantomsection\label{sec:7.7}
+The user's cache idea was tested in two steps. First, 41,748 situations from 240 simulated matches against
+eight opponent styles fell into only 875 situation signatures. The top 500 signatures covered 98\% of
+situations, so millions of situations are not needed. Second, the model was asked about situations in batches
+and one at a time (Table~\ref{tab:batch}).
+
+\begin{table}[!htbp]
+\centering
+\caption[Batch answers against single answers]{Batch answers against single answers (same / same first action)}\label{tab:batch}
+\footnotesize\setstretch{1.0}
+\begin{tabularx}{\linewidth}{|>{\RaggedRight\arraybackslash\hsize=1.111\hsize}X|>{\RaggedRight\arraybackslash\hsize=0.952\hsize}X|>{\RaggedRight\arraybackslash\hsize=0.952\hsize}X|>{\RaggedRight\arraybackslash\hsize=0.952\hsize}X|>{\RaggedRight\arraybackslash\hsize=1.032\hsize}X|}
+\hline
+\textbf{Model} & \textbf{Same situation twice} & \textbf{Batch of 10 vs single} & \textbf{Batch of 40 vs single} & \textbf{Two situations, same signature} \\ \hline
+Gemini 3.1 Flash-Lite & 100\% / 100\% (n=19) & 67\% / 95\% (n=39) & 59\% / 87\% (n=39) & 29\% / 71\% (n=17) \\ \hline
+Nemotron 3.5 Lightning & 80\% / 80\% (n=5) & 60\% / 70\% (n=10) & not run & - \\ \hline
+Qwen2.5-1.5B (local) & 73\% / 80\% (n=30) & 19\% / 27\% (n=59) & exceeds the 4,096-token context & 25\% / 42\% (n=60) \\ \hline
+\end{tabularx}
+\tablesource{Source: docs/report/arch\_\allowbreak{}compare/r2/batch\_\allowbreak{}findings.md}
+\end{table}
+
+Batching cut the requests needed by a factor of 40 for Gemini. The last column of Table~\ref{tab:batch} sets
+the ceiling for any signature cache. The model gives a different full answer about 7 times in 10 to two
+situations that the cache treats as the same. This led to caching only the first action and matching by
+nearest neighbours.
+
+\section{Hybrid}\label{toc:74}
+
+\phantomsection\label{sec:7.8}
+Run r3 held local Qwen2.5-3B to 14 requests per minute, imitating a rate-limited cloud key, and played 150~s
+matches (3 seeds per arm). Figure~\ref{fig:hybres} and Table~\ref{tab:hybrid} compare all five approaches.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.89\linewidth]{figures/diagrams/fig_hybrid_results.pdf}
+\caption[Who drove the fighter under a 14 requests/min limit (run r3)]{Who drove the fighter under a 14 requests/min limit (run r3)}\label{fig:hybres}
+\end{figure}
+
+\begin{table}[!htbp]
+\centering
+\caption[Run r3 results (means over 3 seeds)]{Run r3 results (means over 3 seeds)}\label{tab:hybrid}
+\footnotesize\setstretch{1.0}
+\begin{tabularx}{\linewidth}{|>{\RaggedRight\arraybackslash\hsize=2.388\hsize}X|>{\RaggedRight\arraybackslash\hsize=0.716\hsize}X|>{\RaggedRight\arraybackslash\hsize=0.716\hsize}X|>{\RaggedRight\arraybackslash\hsize=0.716\hsize}X|>{\RaggedRight\arraybackslash\hsize=0.716\hsize}X|>{\RaggedRight\arraybackslash\hsize=0.716\hsize}X|>{\RaggedRight\arraybackslash\hsize=1.075\hsize}X|>{\RaggedRight\arraybackslash\hsize=0.955\hsize}X|}
+\hline
+\textbf{Arm} & \textbf{Live} & \textbf{Cache} & \textbf{Glide} & \textbf{Idle} & \textbf{Active} & \textbf{Kills - deaths} & \textbf{Soft vote} \\ \hline
+Panel plan & 22\% & 0\% & 0\% & 78\% & 22\% & $-$12.0 & 24.2\% \\ \hline
+Kiro plan & 17\% & 0\% & 23\% & 59\% & 41\% & $-$11.0 & 11.6\% \\ \hline
+User plan (signature cache) & 19\% & 6\% & 19\% & 57\% & 43\% & $-$13.7 & 2.8\% \\ \hline
+User plan v2 (kNN first action) & 20\% & 8\% & 21\% & 52\% & 48\% & $-$12.7 & 2.5\% \\ \hline
+\textbf{Hybrid} & \textbf{23\%} & 14\% & 34\% & \textbf{29\%} & \textbf{71\%} & $-$16.0 & \textbf{58.9\%} \\ \hline
+\end{tabularx}
+\tablesource{Source: docs/report/arch\_\allowbreak{}compare/r3/findings.md}
+\end{table}
+
+The Hybrid halved idle time compared with the best single approach, from 52\% to 29\%. It also gave the model
+the most live play (23\%) on the freshest situations: 103 of 111 requests were triggered by events. Its shadow
+checks agreed 65\% of the time, and the number of trusted situation types grew from 8 to 41 over three matches
+instead of locking out. It did \textbf{not} fight better: its hit rate was 0\% and kills minus deaths was the
+worst of the five arms. Being active mostly meant moving without landing shots.
+
+\section{Discussion}\label{toc:75}
+
+\phantomsection\label{sec:7.9}
+\subsection{What Worked}\label{toc:76}
+
+\phantomsection\label{sec:7.9.1}
+\begin{itemize}
+  \item Learning \emph{which} counter plan to use beat the designer's intuition by a wide margin in
+    simulation.
+  \item Grammars derived from the live roster made a small model's orders 100\% executable.
+  \item Locally, an LLM can press keys in about 0.1~s, faster than a person, and with one engine per fighter
+    this holds for four fighters at once.
+  \item Under rate limits, mixing the strategies where each one fails gave the most model-driven and least
+    idle play.
+\end{itemize}
+
+\subsection{What Did Not Work}\label{toc:77}
+
+\phantomsection\label{sec:7.9.2}
+\begin{itemize}
+  \item The learned policy did not beat a random choice of plans in every environment, and it learned little
+    within one career.
+  \item Small LLMs in key mode aim poorly: they followed the aim hint only 8--13 times in 30.
+  \item Free cloud tiers cannot sustain real-time key mode, and cached answers agree only partly with the live
+    model.
+\end{itemize}
+
+\subsection{Threats to Validity}\label{toc:78}
+
+\phantomsection\label{sec:7.9.3}
+\begin{itemize}
+  \item \textbf{Simulated players.} Every learning result is against scripted agents, which differ more from
+    each other than people would. A human study is needed and is waiting for approval from the university's
+    ethics committee.
+  \item \textbf{Small samples} in the architecture runs: 3--4 seeds per arm. Most differences between arms are
+    within noise, and soft-vote shares are not significance tests.
+  \item \textbf{Python arena and Godot game.} The latency architectures were measured in the Python arena. The
+    Hybrid is implemented in Godot but has not been measured there.
+  \item \textbf{Provider variability.} Gemini was congested on the measurement day (HTTP 503 and 429).
+\end{itemize}
+
+\subsection{Documentation and Code Discrepancies}\label{toc:79}
+
+\phantomsection\label{sec:7.9.4}
+Where documents and code disagreed, the code was taken as correct. The discrepancies are listed in
+Section~\ref{app:F}.

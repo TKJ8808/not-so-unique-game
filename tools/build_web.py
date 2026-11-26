@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-795e1e22a5638701c7e1
 """Stage and package the browser build with pygbag (Task 14).
 
     python -m tools.build_web                                   # build -> .dist/web_src/build/web/

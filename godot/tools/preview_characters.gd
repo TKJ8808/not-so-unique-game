@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-1b056d360190dadcd978
 extends SceneTree
 ## Renders the soldier and an alien side by side, both running, and saves a screenshot.
 ##   godot --path godot --script res://tools/preview_characters.gd -- out.png

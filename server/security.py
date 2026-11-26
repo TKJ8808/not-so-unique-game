@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-c80034737ba789835688
 """Secrets, HMAC session tokens, API keys, rate limiting and request classification."""
 from __future__ import annotations
 

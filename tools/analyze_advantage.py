@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-7d7b5515546f6e72d7f9
 """Diagnose how the player's advantage is distributed (both definitions).
 
     python -m tools.analyze_advantage          # quick fresh sample with fixed plans

@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-90326abf9069f6973f71
 """Prompt building, output schema and validation for the LLM commander."""
 from __future__ import annotations
 
@@ -90,6 +92,7 @@ class PromptContext:
     history: list = field(default_factory=list)   # dicts: plan, reward, similarity
     recent_lines: list = field(default_factory=list)   # this match's last broadcasts (not to be repeated)
     tone: str = ""                                     # voice for this broadcast, rotated per window
+    coach_lessons: list = field(default_factory=list)  # post-round coaching takeaways carried into next round
 
 
 def matching_doctrine(rules: list[dict], game_state: dict, limit: int = 3) -> list[dict]:
@@ -136,8 +139,45 @@ def build_prompt(ctx: PromptContext) -> str:
         if ctx.recent_lines:
             lines.append("  your recent broadcasts (write something new, not these):")
             lines += [f"    - {s}" for s in ctx.recent_lines]
+    if ctx.coach_lessons:
+        lines += ["", "COACH LESSONS (from earlier rounds — apply what helps):"]
+        lines += [f"  - {lesson}" for lesson in ctx.coach_lessons[-3:]]
     lines += ["", "MISSION: write the orders JSON now."]
     return "\n".join(lines)
+
+
+COACH_SYSTEM = (
+    "You are a concise tactical coach reviewing a combat round or KO. "
+    'Reply with JSON only: {"lesson":"<1 actionable sentence, max 18 words>"}.'
+)
+COACH_SCHEMA = {
+    "type": "object",
+    "properties": {"lesson": {"type": "string"}},
+    "required": ["lesson"],
+}
+
+
+def coach_prompt(facts: dict) -> tuple[str, str, dict]:
+    """Build (system, user, schema) for a low-frequency post-round or post-KO lesson."""
+    parts = [f"{k}={v}" for k, v in facts.items() if v is not None and v != ""]
+    return COACH_SYSTEM, "FACTS: " + ", ".join(parts) + "\nGive 1 short adjustment.", COACH_SCHEMA
+
+
+def parse_coach_lesson(raw: str) -> str:
+    """Extract a concise single-line coaching lesson from JSON or plain text output."""
+    import json
+    text = (raw or "").strip()
+    if not text:
+        return ""
+    if "{" in text and "}" in text:
+        try:
+            obj = json.loads(text[text.index("{"):text.rindex("}") + 1])
+            if isinstance(obj, dict) and obj.get("lesson"):
+                text = str(obj["lesson"]).strip()
+        except Exception:
+            pass
+    line = " ".join(text.splitlines()).strip(" \"'")
+    return line[:140]
 
 
 TONES = ["confident", "cold and tactical", "sarcastic", "dramatic", "calm and professional", "playful",

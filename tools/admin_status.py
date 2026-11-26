@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-27187fe5fc9458ef4549
 """Fetch /admin/status from the local brain server (reads data/admin.key).
 
     python -m tools.admin_status            # pretty JSON

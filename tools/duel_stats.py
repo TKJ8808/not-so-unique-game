@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-3f0cf76c8f4f33ee9ee9
 """Totals over tools.ai_duel result files: wins, kills, usable answers, answer times, tactic mix.
 
     python -m tools.duel_stats data\\ai_duels\\<file>.json [<file> ...]

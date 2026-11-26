@@ -1,0 +1,6 @@
+flowchart LR
+  P((Player)) --- U1([Play a Duel]) & U2([Commander campaign]) & U3([FFA / Teams]) & U4([Watch AI vs AI])
+  P --- U5([Choose / test an AI]) & U6([Add cloud AI with own key]) & U7([Download a model]) & U8([Host / join LAN]) & U9([Consent / delete data])
+  H((Host player)) --- U8
+  M((AI model)) --- U1 & U2 & U3 & U4 & U5
+  R((Researcher / admin)) --- U10([Monitor server]) & U11([Run experiments]) & U12([Verify authorship])

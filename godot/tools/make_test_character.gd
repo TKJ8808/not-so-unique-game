@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-ba1071f20f9da057385c
 extends SceneTree
 ## Writes a tiny rigged test character and a separate animation file, laid out like a Mixamo
 ## download, to res://assets/characters/test/. Used by tools/test_visual.gd to check the loader

@@ -1,0 +1,30 @@
+% Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+% Original work of Tarun Kumar Jain. Signature: EM3-c82e41974b4db23b21d7
+% Generated from tools/report/content_*.py by tools/report/thesis_export.py.
+
+\frontchapter[\normalsize]{Abstract}{fm:abs}
+\vspace{0.6cm}
+
+Scripted opponents in action games are predictable and cannot adapt to the person playing. This project builds
+and evaluates \textbf{Elder Mind}, a 3D arena shooter with two kinds of artificial intelligence (AI). In the
+\textbf{Commander} mode, a contextual bandit (disjoint LinUCB over eight counter plans, with a 29-value
+context built from 22 behaviour features) picks a plan for a bot squad every 20~s, rewarded when the player's
+share of the HP race stays between 0.40 and 0.50. A local large language model (LLM), Qwen2.5-1.5B, then
+writes each bot's order within the plan under a per-request JSON grammar. In the \textbf{fighter} modes an LLM
+plays a fighter with the human's body, by choosing tactics or by streaming every key press.
+
+The system comprises a Godot 4.7 client, a FastAPI AI service and a Colyseus relay for LAN play. In 8,112
+simulated careers (226,080 matches) against scripted player types, the learned policy kept fights closer than
+the designer's counter table by +0.088 match flow [95\% CI 0.074, 0.102] (Holm-adjusted $p<0.001$). It did not
+beat a random policy in every environment and stayed below an oracle. The roster grammar made 60 of 60
+commander answers valid (median 2.96~s). In key mode the local model sends its first key after about 0.10~s;
+one engine per fighter cut the 95th-percentile first-key time with four fighters from 2.53~s to 0.14~s. Five
+ways of covering a slow model's delay were compared in real-time duels. Under a limit of 14 requests per
+minute, a hybrid of glide, shadow-checked cached first actions and event-driven requests cut idle time from
+52\% to 29\%, but did not improve the fighters' hit rate.
+
+All learning results come from simulated players; no human data was collected, as approval from the
+university's ethics committee is pending.
+
+\vspace{0.3cm}
+\noindent\textbf{Keywords:} game AI, contextual bandits, LinUCB, dynamic difficulty adjustment, large language models, constrained decoding, latency, Godot.

@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-ec2fbc0f104934f0b645
 """Eight counter plans and their template order generators.
 
 All positions are brain coordinates on the ground plane (x, z) in meters.

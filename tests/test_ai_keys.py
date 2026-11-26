@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-cb8a23a52b54606d653f
 """Desktop API keys: only what the player typed, kept in the system credential store."""
 import json
 import sys

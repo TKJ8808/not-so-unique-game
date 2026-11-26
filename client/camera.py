@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-d516ffeefef885954aaf
 """Camera math matching renderer_3d.Renderer3D.set_camera, with a CPU projection.
 
 Used for HUD markers above bots and by the software renderer. World frame: meters, y up,

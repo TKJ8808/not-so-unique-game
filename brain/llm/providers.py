@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-f71d3afd6c6b6bac24e0
 """Bring your own model: remote LLM engines with the same interface as LlamaEngine.
 
 Every engine implements
@@ -25,6 +27,7 @@ from __future__ import annotations
 import copy
 import json
 import logging
+import os
 import re
 import threading
 import time
@@ -478,7 +481,15 @@ def make_engine(provider: str = "local", preset: str | None = None, base_url: st
     if provider == "openai" and not preset and not base_url:
         p = PRESETS["openai"]
     if provider == "local":
-        from brain.llm.engine import LlamaEngine
+        from brain.llm.engine import LlamaEngine, LlamaServerEngine
+        if not os.environ.get("ADAPTIVE_ARENA_NO_LLAMA_SERVER"):
+            try:
+                from client.model_catalog import llama_server_path
+                exe = llama_server_path()
+                if exe:
+                    return LlamaServerEngine(exe, model_path, temperature=temperature)
+            except Exception as exc:  # noqa: BLE001 - fall back to in-process llama_cpp
+                log.warning("llama-server unavailable, using in-process LlamaEngine: %s", exc)
         return LlamaEngine(model_path, temperature=temperature)
     url = base_url or p.get("base_url")
     key = (api_key or "").strip() or None

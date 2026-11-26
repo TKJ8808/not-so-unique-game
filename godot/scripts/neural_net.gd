@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-2fb44482c377182dbcae
 extends Control
 ## Menu background layer: points of light drifting slowly, joined by faint lines when they are close,
 ## like a neural network thinking. A pulse runs along a random link now and then.
@@ -55,20 +57,22 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
-	var cyan := Color(0.0, 0.85, 1.0)
+	var frost := Color(0.48, 0.80, 0.98)
+	var gold := Color(0.92, 0.72, 0.38)
 	for i in _p.size():
 		for j in range(i + 1, _p.size()):
 			var d := _p[i].distance_to(_p[j])
 			if d < LINK:
-				var a := (1.0 - d / LINK) * 0.16
-				draw_line(_p[i], _p[j], Color(cyan.r, cyan.g, cyan.b, a), 1.0, true)
+				var a := (1.0 - d / LINK) * 0.10
+				draw_line(_p[i], _p[j], Color(frost.r, frost.g, frost.b, a), 1.0, true)
 	for i in _p.size():
 		var big := i % 7 == 0
-		draw_circle(_p[i], 2.2 if big else 1.4, Color(0.6, 0.95, 1.0, 0.55 if big else 0.35))
+		var c := gold if i % 3 == 0 else frost
+		draw_circle(_p[i], 2.0 if big else 1.2, Color(c.r, c.g, c.b, 0.42 if big else 0.24))
 		if big:
-			draw_circle(_p[i], 7.0, Color(0.0, 0.85, 1.0, 0.06))
+			draw_circle(_p[i], 7.0, Color(gold.r, gold.g, gold.b, 0.05))
 	for p in _pulses:
 		var at: Vector2 = _p[p[0]].lerp(_p[p[1]], p[2])
 		var fade := sin(p[2] * PI)
-		draw_circle(at, 2.6, Color(1.0, 0.3, 0.65, 0.8 * fade))
-		draw_circle(at, 8.0, Color(1.0, 0.18, 0.56, 0.12 * fade))
+		draw_circle(at, 2.4, Color(1.0, 0.80, 0.42, 0.72 * fade))
+		draw_circle(at, 8.0, Color(0.92, 0.68, 0.32, 0.10 * fade))

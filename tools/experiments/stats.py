@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-52d74220eeb7c9a59fb6
 """Statistics helpers: confidence intervals, multiple-comparison correction, OPE."""
 from __future__ import annotations
 

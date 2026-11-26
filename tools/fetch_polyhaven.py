@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-da53a6482dbcf58a76e4
 """Download the CC0 Poly Haven textures and models the maps use (godot/assets/city, godot/assets/wilds).
 
     .venv\\Scripts\\python.exe tools/fetch_polyhaven.py

@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-ad4d8f6f6011f770f8f9
 """LAN host: the lobby and the authoritative match for players on the same network.
 
 The host PC runs everything that decides the match: the simulation, every AI fighter (any

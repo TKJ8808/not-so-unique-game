@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-ad0b9775c849f48a8de9
 """Browser smoke test for the pygbag build, driven through headless Chrome (DevTools Protocol).
 
     python -m tools.web_smoke --url http://localhost:8666/ --out data/web_smoke

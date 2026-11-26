@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-5bed0ff362a34e073fe3
 """Read a GGUF file's header from Hugging Face without downloading the whole file.
 
     python tools/gguf_peek.py bartowski/Llama-3.2-1B-Instruct-GGUF Llama-3.2-1B-Instruct-Q4_K_M.gguf

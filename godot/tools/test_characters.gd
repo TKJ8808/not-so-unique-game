@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-bd63a8d642efc11e8338
 extends SceneTree
 ## The soldier (player) and the alien (bots, with the soldier's clips) load as rigged characters,
 ## each clip is there, and every track of every clip points at a bone that exists.

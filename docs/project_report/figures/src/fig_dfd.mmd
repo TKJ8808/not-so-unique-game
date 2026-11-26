@@ -1,0 +1,13 @@
+flowchart LR
+  P[Player] --> T[1 Telemetry: state 10 Hz, events 4 Hz]
+  T --> F[2 Features: 22, z-score]
+  F --> A[3a Archetype: 6 prototypes]
+  F --> X[3b Context x: EMA + 6 battle values + bias]
+  X --> L[4 LinUCB: plan + propensity]
+  A -.->|explanation| L
+  L --> O[5 Orders: template 2 s, LLM 8 s]
+  O --> B[Bots]
+  B -.->|the fight| P
+  T --> R[6 Reward: band of advantage]
+  R --> L
+  R --> D[(brain.db windows)]

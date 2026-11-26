@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-68f7937f6b9988439349
 """The Godot game's local AI endpoints (server/local_api.py)."""
 import os
 import sys
@@ -134,3 +136,39 @@ def test_fighter_socket_needs_the_key(local, monkeypatch):
     with c.websocket_connect("/local/fighter") as ws:
         ws.send_json({"type": "hello", "key": "wrong", "fighters": []})
         assert ws.receive_json()["type"] == "error"
+
+
+def test_fighter_error_knn_fallback_and_coach(tmp_path, monkeypatch):
+    from client.ai_profiles import AIProfile
+    from server import answer_base, local_api, local_fighters as lf
+    monkeypatch.setattr(answer_base, "DIR", str(tmp_path))
+    monkeypatch.setattr(answer_base, "_bases", {})
+    base = answer_base.get("cloud:errfb.test")
+    feats = answer_base.clean_feats({"hp": 80, "ammo": 60, "free_ahead": 15, "enemy": "visible", "rel": 12.0, "dist": 20.0})
+    for _ in range(4):
+        base.learn(feats, base.predict(feats), ["R", "S", "S"])
+
+    class _FailEngine:
+        def stream(self, *a, **kw):
+            raise RuntimeError("429 key quota exhausted")
+
+        def chat(self, *a, **kw):
+            return '{"lesson": "Dodge right after firing."}'
+
+    prof = AIProfile(id="cloud:errfb.test", label="T", kind="cloud", preset="gemini", model="m")
+    fighter = lf._Fighter("1", prof, "keys", _FailEngine(), base=base)
+    sent, done = [], []
+    lf._work(fighter, "keys", {
+        "id": "1", "situation": "you hp 80", "feats": feats, "hint_keys": ["R"],
+    }, sent.append, lambda _f, m: done.append(m))
+    assert any(m["type"] == "key" for m in sent)
+    assert done and done[-1]["type"] == "keys_done" and done[-1]["cache_fallback"] is True
+    assert "429" in done[-1]["error"] or "quota" in done[-1]["error"] or done[-1]["error"] != ""
+    assert base._pending_fb is not None
+
+    coached = []
+    lf._coach_fighter(fighter, {"t": 22, "tactic": "FLANK", "dealt5": 20, "taken5": 80, "cause": "Bot"}, coached.append)
+    assert coached == [{"type": "lesson", "id": "1", "lesson": "Dodge right after firing."}]
+
+    hw = local_api.hardware()
+    assert "system" in hw and "profile" in hw and hw["profile"]["max_local_fighters"] >= 1

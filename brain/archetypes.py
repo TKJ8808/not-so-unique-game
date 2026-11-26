@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-35f2c015f9273d993fb1
 """Player archetypes: explanation labels only (never the policy's input).
 
 Each archetype has designer signature features. Prototypes live in

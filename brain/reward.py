@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-f97b9feaeacb308b9e0f
 """Flow reward: keep the player's advantage inside a target band.
 
 advantage a = (D_dealt + 25 K) / (D_dealt + 25 K + D_taken + 25 Deaths)

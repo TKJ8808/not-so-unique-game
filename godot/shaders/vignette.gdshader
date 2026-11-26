@@ -1,3 +1,5 @@
+// Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+// Original work of Tarun Kumar Jain. Signature: EM3-4decf9f368bdc66fa7ca
 shader_type canvas_item;
 // In-game screen edge: darkens the corners and adds a faint cool tint, so the HUD reads clearly.
 

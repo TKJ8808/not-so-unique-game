@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-584ff088f042cb64c047
 extends SceneTree
 ## Commander mode can be left, and its levels progress: Esc pauses (the world stops, a menu shows),
 ## "Back to menu" returns to the menu; after a loss the round report offers "Play again" (same level),

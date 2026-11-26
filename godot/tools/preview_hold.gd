@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-755b1555114e9d04173f
 extends SceneTree
 ## Renders soldiers holding the rifle the way the game does (gun_mount.gd), one per clip, at a few
 ## aim pitches, from the side and the front. Checks that the rifle sits in both hands.

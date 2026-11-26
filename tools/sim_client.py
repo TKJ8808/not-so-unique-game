@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-2df5117d22bdf3eea553
 """A headless GameSim match that talks to the brain server over a WebSocket (protocol v1).
 
 Used by tools/mock_client.py, tools/protocol_examples.py and the server tests.

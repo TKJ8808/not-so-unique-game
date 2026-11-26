@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-fd119a988d7466e2b78d
 extends SceneTree
 ## Prints every node of an imported model with its type, and for meshes the box they fill in the
 ## model's own space (to find a gun's barrel axis, a hand bone, and so on).

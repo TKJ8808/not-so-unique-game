@@ -1,3 +1,5 @@
+// Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+// Original work of Tarun Kumar Jain. Signature: EM3-8868cdc43a5dfc789eff
 // Grass tufts on the wilds map (a MultiMesh, visual only). UV.y runs 0 at the root to 1 at the tip;
 // the instance colour tints each tuft. The blades sway in the wind and shrink away before the chunk's
 // visibility range ends, so they do not pop.

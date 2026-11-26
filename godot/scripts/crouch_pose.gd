@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-dcb117b001ba47df09be
 extends SkeletonModifier3D
 ## A crouch on top of whatever clip is playing (the Mixamo set has no crouch clip): the thighs swing
 ## forward, the knees bend, the feet stay level, and the hips drop by exactly what the planted foot

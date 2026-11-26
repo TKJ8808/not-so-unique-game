@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-b95e7800261dbea26bd0
 extends SceneTree
 ## Lists every mesh of the city street pack: name, triangles, size (at the game's 4x scale), position,
 ## and each surface's material (albedo / normal textures, cull mode).

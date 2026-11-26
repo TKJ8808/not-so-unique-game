@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-f108b79ea3ba24636829
 from brain.policy.linucb import LinUCBPolicy
 from brain.policy.baselines import DesignerTablePolicy, RandomPolicy, LegacyBanditPolicy, FixedPlanPolicy
 

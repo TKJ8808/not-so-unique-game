@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-ca2ce4385ec5bb60c551
 from typing import List, Dict, Any
 
 class BattlefieldReporter:

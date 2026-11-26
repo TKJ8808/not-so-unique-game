@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-25d233bb6b0d3df61523
 """Generate docs/report/simulation_results.md and figures from data/experiments.db.
 
     python -m tools.experiments.report

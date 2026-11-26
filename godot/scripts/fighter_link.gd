@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-456945d8a0fe73d9e333
 extends Node
 ## The AI fighters' line to their models: a WebSocket to the local AI service (WS /local/fighter,
 ## server/local_fighters.py). The game sends situation reports; the service asks each fighter's
@@ -14,8 +16,8 @@ var _ws := WebSocketPeer.new()
 var _hello := {}
 
 
-func open(url: String, key: String, fighters: Array) -> void:
-	_hello = {"type": "hello", "key": key, "fighters": fighters}
+func open(url: String, key: String, fighters: Array, meta := {}) -> void:
+	_hello = {"type": "hello", "key": key, "fighters": fighters, "meta": meta}
 	_ws.inbound_buffer_size = 1 << 20
 	var err := _ws.connect_to_url(url)
 	if err != OK:

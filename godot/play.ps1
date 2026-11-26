@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-b8b3b8410e0cb7f1b3e8
 # Start the brain server (if it is not running) and the 3D game.
 #   powershell -ExecutionPolicy Bypass -File godot\play.ps1            # with the brain server
 #   powershell -ExecutionPolicy Bypass -File godot\play.ps1 -Offline   # bots on their own, no server

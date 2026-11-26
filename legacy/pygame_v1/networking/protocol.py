@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-bb5098ad6e414a603de7
 """Protocol for serialization and networking."""
 import json
 import struct

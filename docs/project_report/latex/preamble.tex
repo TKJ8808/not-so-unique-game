@@ -1,0 +1,114 @@
+% Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+% Original work of Tarun Kumar Jain. Signature: EM3-3a2dbd7e87d19ee6e664
+% Layout of the Elder Mind capstone report, following the VIT-AP capstone thesis sample format
+% (docs/project_report/CAPSTONE_THESIS_Sample_Format.docx): US Letter, Times New Roman 12 pt, 1.5 line
+% spacing, justified text, front-page margins 3.17 cm left and right, chapter-page margins 3.00 cm left and
+% 1.91 cm right, "CHAPTER n" headings, figures numbered 1, 2, ... and tables by chapter (Table 3.1).
+\makeatletter
+
+% ------------------------------------------------------------------ fonts
+\usepackage{fontspec}
+\setmainfont{Times New Roman}
+\newfontfamily\verdana{Verdana}
+\setmonofont{Consolas}[Scale=0.86]
+\usepackage{amsmath}
+\usepackage{unicode-math}
+\setmathfont{texgyretermes-math.otf}
+
+% ------------------------------------------------------------------ page and paragraphs
+\usepackage[letterpaper, left=3.17cm, right=3.17cm, top=2.54cm, bottom=1.5cm, footskip=0.8cm]{geometry}
+\newcommand{\bodylayout}{\clearpage\newgeometry{left=3.00cm, right=1.91cm, top=2.0cm, bottom=2.2cm,
+  footskip=1.0cm}}
+\usepackage{setspace}
+\setstretch{1.43}   % Word's "1.5 lines" for Times New Roman 12 pt: about 20.7 pt (14.5 pt x 1.43)
+\usepackage[skip=6pt plus 1pt, indent=1.27cm]{parskip}
+\usepackage{microtype}
+\usepackage{indentfirst}   % Word indents the first paragraph after a heading too
+\usepackage{ragged2e}
+\usepackage{etoolbox}
+\frenchspacing
+\emergencystretch=2em
+\hfuzz=1.5pt
+\widowpenalty=10000
+\clubpenalty=10000
+\raggedbottom
+\renewcommand{\topfraction}{0.85}
+\renewcommand{\textfraction}{0.10}
+\renewcommand{\floatpagefraction}{0.75}
+\setcounter{topnumber}{3}
+\setcounter{totalnumber}{4}
+\setlength{\@fptop}{0pt}
+\setlength{\@fpsep}{12pt plus 2fil}
+
+% ------------------------------------------------------------------ tables, figures, lists, code
+\usepackage{xcolor}
+\definecolor{codebg}{HTML}{F6F8FA}
+\definecolor{coderule}{HTML}{C9D1D9}
+\usepackage{graphicx}
+\usepackage{tabularx, longtable, xltabular, array, multirow, float}
+\renewcommand{\arraystretch}{1.3}
+\usepackage{caption}
+\captionsetup{labelsep=space, justification=centering}
+\captionsetup[figure]{font={footnotesize,bf}, skip=4pt}
+\captionsetup[table]{font={normalsize,bf}, position=above, skip=6pt}
+\captionsetup[lstlisting]{font={small,bf}, position=above, skip=4pt}
+\counterwithout{figure}{chapter}                 % Figure 1, Figure 2, ... as in the sample
+\usepackage{enumitem}
+\setlist{itemsep=2pt, topsep=2pt, parsep=0pt}
+\usepackage{listings}
+\lstset{basicstyle=\ttfamily\footnotesize\setstretch{1.0}, backgroundcolor=\color{codebg},
+  frame=single, rulecolor=\color{coderule}, framesep=4pt, xleftmargin=4pt, xrightmargin=4pt,
+  breaklines=true, columns=fullflexible, keepspaces=true, showstringspaces=false,
+  aboveskip=8pt, belowskip=8pt, captionpos=t}
+\renewcommand{\lstlistingname}{Listing}
+
+% ------------------------------------------------------------------ headings (as in the sample)
+\usepackage{titlesec}
+\titleformat{\chapter}[display]{\normalfont\bfseries\centering\setstretch{1.0}\fontsize{14}{18}\selectfont}
+  {CHAPTER \thechapter}{6pt}{\MakeUppercase}
+\titleformat{name=\chapter, numberless}[block]{\normalfont\bfseries\centering\fontsize{14}{18}\selectfont}
+  {}{0pt}{\MakeUppercase}
+\titlespacing*{\chapter}{0pt}{0pt}{22pt}
+\titleformat{\section}{\normalfont\bfseries\fontsize{14}{17}\selectfont}{\thesection}{1em}{}
+\titleformat{\subsection}{\normalfont\bfseries\fontsize{13}{16}\selectfont}{\thesubsection}{1em}{}
+\titleformat{\subsubsection}{\normalfont\bfseries\normalsize}{\roman{subsubsection})}{0.5em}{}
+\renewcommand{\thesubsubsection}{\thesubsection(\roman{subsubsection})}
+\titlespacing*{\section}{0pt}{14pt plus 2pt minus 2pt}{6pt}
+\titlespacing*{\subsection}{0pt}{10pt plus 2pt minus 1pt}{4pt}
+\titlespacing*{\subsubsection}{0pt}{8pt plus 2pt minus 1pt}{2pt}
+\setcounter{secnumdepth}{3}
+
+% ------------------------------------------------------------------ page numbers: centred, no header
+\pagestyle{plain}
+
+% ------------------------------------------------------------------ links and PDF metadata
+\usepackage[hyphens]{url}
+\usepackage{hyperref}
+\hypersetup{colorlinks=true, linkcolor=black, citecolor=black, urlcolor=blue,
+  pdfsubject={Capstone project report, VIT-AP University. Elder Mind (c) 2026 Tarun Kumar Jain.
+    Project fingerprint EM3-79701483BADA1778},
+  pdfkeywords={game AI, contextual bandits, LinUCB, dynamic difficulty adjustment, large language models,
+    constrained decoding, latency, Godot},
+  pdfcreator={XeLaTeX (Tectonic)}}
+\AtBeginDocument{\hypersetup{pdftitle={\ReportTitle}}}
+\urlstyle{same}
+
+% ------------------------------------------------------------------ report commands
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\sourcenote}[1]{\par\noindent{\footnotesize\itshape #1}\par}
+\newcommand{\tablesource}[1]{\par\vspace{3pt}{\footnotesize\itshape #1}\par}
+% \frontchapter[size]{Title}{label}: an unnumbered page heading in the sample's style
+\newcommand{\frontchapter}[3][\fontsize{14}{18}\selectfont]{\clearpage
+  \begin{center}#1\bfseries\MakeUppercase{#2}\end{center}\phantomsection\label{#3}\vspace{0.4cm}}
+% References: heading REFERENCES, entries slightly smaller, as in the sample
+\renewcommand{\bibname}{References}
+\patchcmd{\thebibliography}{\chapter*{\bibname}}{\chapter*{\bibname}\label{fm:refs}\small\setstretch{1.15}}{}{}
+
+% IEEEtran control entry (et al. after six authors), as in IEEEtran_bst_HOWTO.
+\def\bstctlcite{\@ifnextchar[{\@bstctlcite}{\@bstctlcite[@auxout]}}
+\def\@bstctlcite[#1]#2{\@bsphack
+  \@for\@citeb:=#2\do{%
+    \edef\@citeb{\expandafter\@firstofone\@citeb}%
+    \if@filesw\immediate\write\csname #1\endcsname{\string\citation{\@citeb}}\fi}%
+  \@esphack}
+\makeatother

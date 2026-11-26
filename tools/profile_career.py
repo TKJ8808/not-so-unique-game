@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-082b9192ee041697779a
 """Profile one simulated career to find hot spots.
 
     python -m tools.profile_career                 # A* movement

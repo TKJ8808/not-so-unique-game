@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-66b309e93fac12840b21
 """Audit vector_store.json: which of the 30 legacy dimensions carry information.
 
     python -m tools.vector_store_audit

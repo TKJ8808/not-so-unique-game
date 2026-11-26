@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-0f2adc416e3a80b26181
 """Back up the brain server's data while it runs.
 
     python -m tools.backup                 # one backup into data/backups/<timestamp>/

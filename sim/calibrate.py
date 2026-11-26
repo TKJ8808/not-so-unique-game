@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-a3e4750197db547376d7
 """Calibrate feature normalization and archetype prototypes from scripted agents.
 
     python -m sim.calibrate --matches-per-arch 120

@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-dc7b739bb319da49c93e
 """Key pilot: a language model plays one fighter by pressing keys on its own keyboard.
 
 The model sees a short situation report and answers with up to 6 key presses, for example

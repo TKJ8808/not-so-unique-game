@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-76d97b2c36870b711f20
 """Adaptive Arena brain server v2 (FastAPI).
 
     uvicorn server.app:app --host 127.0.0.1 --port 8000
@@ -130,12 +132,19 @@ def create_app(settings=None, engine=None) -> FastAPI:
             s.close("abort")
         if hub.scheduler:
             hub.scheduler.close()
+        try:
+            from brain.llm.engine import close_managed_engines
+            close_managed_engines()
+        except Exception:  # noqa: BLE001
+            pass
         hub.storage.close()
 
     app = FastAPI(title="Adaptive Arena Brain", version="2.0", lifespan=lifespan, docs_url=None, redoc_url=None)
     from server.local_api import router as local_router
     from server.local_fighters import fighter_ws
+    from server.story_routes import router as story_router
     app.include_router(local_router)             # /local/*: the Godot game on this PC (loopback + key only)
+    app.include_router(story_router)             # /story/*: Elder Mind Architect campaign endpoints
     app.add_api_websocket_route("/local/fighter", fighter_ws)
 
     # CORS for the browser build: only the public HTTP endpoints, only for allowed origins, no
@@ -161,7 +170,8 @@ def create_app(settings=None, engine=None) -> FastAPI:
     # ------------------------------------------------------------ public HTTP
     @app.get("/v1/health")
     async def health():
-        return {"ok": True, "protocol": 1}
+        from brain.provenance import AUTHOR, FINGERPRINT
+        return {"ok": True, "protocol": 1, "author": AUTHOR, "fingerprint": FINGERPRINT}
 
     @app.post("/v1/consent")
     async def consent(body: ConsentIn, request: Request):

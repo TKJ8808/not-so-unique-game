@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-72487348dd76d6b04247
 """SQLite storage for the brain server (data/brain.db, WAL). Parameterized SQL only."""
 from __future__ import annotations
 

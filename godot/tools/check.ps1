@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-1e3b293338c48189ad07
 # Compile every script and print the errors only (COMPILE_OK when all are fine). Runs inside the game
 # (tools/compile_all.tscn), so scripts that use the autoloads (Session, Lan, Sfx) are checked too.
 #   powershell -ExecutionPolicy Bypass -File godot\tools\check.ps1

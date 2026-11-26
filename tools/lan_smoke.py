@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-1bf12a36c099a9b1d968
 """LAN multiplayer smoke test on this PC only (127.0.0.1: nothing goes out on the network).
 
 Starts a host and two players as separate programs, each with its own window and the playbook

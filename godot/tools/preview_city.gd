@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-5015ceef0129d75f4121
 extends SceneTree
 ## Builds the city map and renders it from a few places (overview, avenue, plaza, alley, back street,
 ## yard), with a soldier for scale. Prints build time, triangles, lights and spawn spots.

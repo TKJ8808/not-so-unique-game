@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-504a7bdc31b984da46ce
 import random
 from enum import Enum
 from dataclasses import dataclass

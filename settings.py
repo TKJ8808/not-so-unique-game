@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-b80851b39dd5672a7bae
 
 WIDTH, HEIGHT = 1280, 720
 FPS = 60

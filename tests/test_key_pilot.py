@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-e092f86716051c24dc2b
 """The LLM key pilot (client/key_pilot.py) and the crouch / parry moves it can use."""
 import json
 import time

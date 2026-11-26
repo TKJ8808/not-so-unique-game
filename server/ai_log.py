@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-38ea590d5a5f2e139e9d
 """A log of every request the Godot game's AI fighters make and every answer they get
 (<log dir>/ai_calls/<start time>.jsonl, normally data/logs/ai_calls; one file per match, on this
 PC only).

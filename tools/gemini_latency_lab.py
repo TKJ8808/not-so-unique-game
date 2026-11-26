@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-c41ecdbd46263d24a390
 """Gemini latency lab: which request settings give the fastest key-mode answers on this key.
 
 Each variant changes one thing from the game's current request (OpenAI-compatible endpoint,

@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-e2ab873646ac0ccdb864
 """LAN Discovery via UDP broadcast."""
 import socket
 import threading

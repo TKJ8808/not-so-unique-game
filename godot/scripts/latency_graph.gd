@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-451833fa8dd5fdac040f
 extends Control
 ## A small bar graph of a model's recent answer times (newest on the right) for the AI cards:
 ## green under FAST_S, yellow under SLOW_S, red above. Bars are scaled to the slowest one shown

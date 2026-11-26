@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-7ecc204c20493b1d3300
 """Scripted player agents, one per archetype.
 
 Agents only use what a human could perceive: their own state, bots within

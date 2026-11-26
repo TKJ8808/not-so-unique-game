@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-2b6acf418493b89c4b20
 """Protocol v1 messages for a GameSim-based client (see docs/protocol_v1.md).
 
 Same message shapes as tools/sim_client.py (the mock client that was load-tested), written

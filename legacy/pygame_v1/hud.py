@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-75a0bcbbb7ca2308fdf5
 import pygame
 import math
 from settings import *

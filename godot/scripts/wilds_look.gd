@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-863e4ca38498a037f927
 extends RefCounted
 ## How the wilds map looks: textured ground with dirt trails, mossy stone ruins, boulders, pines and
 ## broadleaf trees, and visual-only grass, bushes, pebbles and rubble. world.gd keeps the gameplay

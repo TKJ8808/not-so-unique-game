@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-abdc40c0acf158f4e371
 """Real-model test (slow). Runs only when RUN_LLM_TESTS=1 and a GGUF model is present.
 
     $env:RUN_LLM_TESTS=1; .\\.venv\\Scripts\\python.exe -m pytest -q tests\\test_llm_real.py

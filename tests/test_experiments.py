@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-5bf8df4510a22425bf44
 import math
 
 from tools.experiments.covering import check_pairwise, pairwise

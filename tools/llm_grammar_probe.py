@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-f4ed4a4495d8ef7191f0
 """Probe which grammar variant makes llama.cpp abort (each case runs in its own process).
 
     python -m tools.llm_grammar_probe            # runs all cases

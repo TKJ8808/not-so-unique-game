@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-1fe1971fe3f0c31bd693
 extends Node3D
 ## A small open world, generated from a seed: rolling terrain, ruins, rocks, crates and trees,
 ## pickups, and a navigation mesh the bots path on. Units are meters, Y up, which is also the
@@ -24,6 +26,8 @@ var pickup_kinds := ["health", "ammo", "health", "ammo"]   # set before build();
 var _rng := RandomNumberGenerator.new()
 var _t := 0.0
 var look                          # the WildsLook that draws the wilds map (wilds_look.gd)
+var _env_node: WorldEnvironment
+var _sun: DirectionalLight3D
 
 
 func build(p_seed: int, p_map := "wilds") -> void:
@@ -561,46 +565,91 @@ func _environment() -> void:
 	var env := WorldEnvironment.new()
 	var e := Environment.new()
 	var sky := Sky.new()
-	# Elder Mind's look: a dusk sky going from deep blue to a magenta horizon, cool fog, and glow, so
-	# tracers, power-ups and lit materials bloom like neon. The sun stays strong enough to read the map.
+	# Bright game-show daylight (THE FINALS style): crisp azure sky, AgX tone mapping, GI/SSR, glow.
 	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color(0.04, 0.07, 0.17)
-	sky_mat.sky_horizon_color = Color(0.46, 0.34, 0.5)
-	sky_mat.sky_curve = 0.12
-	sky_mat.ground_horizon_color = Color(0.26, 0.24, 0.32)
-	sky_mat.ground_bottom_color = Color(0.06, 0.06, 0.09)
-	sky_mat.sun_angle_max = 20.0
+	sky_mat.sky_top_color = Color(0.24, 0.56, 0.94)
+	sky_mat.sky_horizon_color = Color(0.76, 0.86, 0.98)
+	sky_mat.sky_curve = 0.25
+	sky_mat.ground_horizon_color = Color(0.62, 0.66, 0.72)
+	sky_mat.ground_bottom_color = Color(0.32, 0.34, 0.38)
+	sky_mat.energy_multiplier = 1.55
 	sky.sky_material = sky_mat
 	e.background_mode = Environment.BG_SKY
 	e.sky = sky
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	e.ambient_light_color = Color(0.62, 0.68, 0.78)
-	e.ambient_light_sky_contribution = 0.55        # the rest is neutral, so the dusk sky does not tint everything
-	e.ambient_light_energy = 1.1
-	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	e.tonemap_exposure = 1.05
-	e.fog_enabled = true
-	e.fog_density = 0.0026
-	e.fog_light_color = Color(0.3, 0.32, 0.44)
-	e.fog_sky_affect = 0.2
+	e.ambient_light_color = Color(0.78, 0.86, 0.96)
+	e.ambient_light_sky_contribution = 0.65
+	e.ambient_light_energy = 1.45
+	e.tonemap_mode = Environment.TONE_MAPPER_AGX
+	e.tonemap_exposure = 1.15
+	e.tonemap_white = 4.0
+	var fancy := DisplayServer.get_name() != "headless"
+	if fancy:
+		e.sdfgi_enabled = true
+		e.sdfgi_use_occlusion = false
+		e.sdfgi_bounce_feedback = 0.75
+		e.sdfgi_energy = 1.4
+		e.ssao_enabled = true
+		e.ssao_radius = 0.9
+		e.ssao_intensity = 0.9
+		e.ssao_power = 1.2
+		e.ssil_enabled = true
+		e.ssil_radius = 4.0
+		e.ssil_intensity = 1.0
+		e.ssr_enabled = true
+		e.ssr_max_steps = 40
+		e.ssr_fade_in = 0.15
+		e.ssr_fade_out = 2.0
+		e.volumetric_fog_enabled = true
+		e.volumetric_fog_density = 0.0014
+		e.volumetric_fog_albedo = Color(0.96, 0.98, 1.0)
+		e.volumetric_fog_anisotropy = 0.65
+		e.volumetric_fog_length = 95.0
 	e.glow_enabled = true
-	e.glow_intensity = 0.7
-	e.glow_strength = 1.0
-	e.glow_bloom = 0.02
-	e.glow_hdr_threshold = 1.0
-	e.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
+	e.glow_intensity = 0.45
+	e.glow_strength = 0.9
+	e.glow_bloom = 0.04
+	e.glow_hdr_threshold = 1.15
+	e.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
 	e.adjustment_enabled = true
-	e.adjustment_contrast = 1.08
-	e.adjustment_saturation = 1.08
+	e.adjustment_contrast = 1.06
+	e.adjustment_saturation = 1.1
 	env.environment = e
 	add_child(env)
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-50, -35, 0)
-	sun.light_color = Color(1.0, 0.9, 0.86)
-	sun.light_energy = 1.25
+	sun.rotation_degrees = Vector3(-62, -28, 0)
+	sun.light_color = Color(1.0, 0.97, 0.92)
+	sun.light_energy = 2.8
 	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 90.0
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	sun.directional_shadow_max_distance = 140.0
+	sun.shadow_bias = 0.03
+	sun.shadow_normal_bias = 1.2
 	add_child(sun)
+	_env_node = env
+	_sun = sun
+	if not Session.settings_changed.is_connected(apply_graphics):
+		Session.settings_changed.connect(apply_graphics)
+	apply_graphics()
+
+
+func apply_graphics() -> void:
+	Session.apply_display()
+	if _env_node == null or _env_node.environment == null:
+		return
+	var e := _env_node.environment
+	var fancy := DisplayServer.get_name() != "headless"
+	e.sdfgi_enabled = fancy and bool(Session.get_setting("gi", false))
+	e.ssao_enabled = fancy and bool(Session.get_setting("ssao", true))
+	e.ssil_enabled = fancy and bool(Session.get_setting("ssil", true))
+	e.ssr_enabled = fancy and bool(Session.get_setting("ssr", false))
+	e.volumetric_fog_enabled = fancy and bool(Session.get_setting("fog", true))
+	e.glow_enabled = fancy and bool(Session.get_setting("glow", true))
+	if _sun != null:
+		var sh := int(Session.get_setting("shadows", 2))
+		_sun.shadow_enabled = sh > 0
+		_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if sh >= 2 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+		_sun.directional_shadow_max_distance = 140.0 if sh >= 2 else 90.0
 
 
 func world_bounds() -> Array:

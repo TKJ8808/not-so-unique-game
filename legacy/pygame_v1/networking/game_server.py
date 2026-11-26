@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-ef17b65f9dcb8e19a8d2
 """Authoritative Game Server."""
 import socket
 import threading

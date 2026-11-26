@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-2ac44258d2d70b532fff
 extends RefCounted
 ## An AI fighter's pilot: the Godot version of client/pilot.py. Every couple of seconds (sooner
 ## under fire) it writes the same situation report as the Pygame game and asks the fighter's model
@@ -23,6 +25,9 @@ var profile := {}                 # the AI profile from the service ({} or kind 
 var control_mode := "tactics"     # "tactics" (the model calls plays) or "keys" (it presses the keys)
 var model_ready := false          # the service loaded the model for this fighter
 var model_error := ""             # why it could not
+var yield_hp_pct := 0.0           # <=0: fight to KO; >0: yields & freezes once HP% drops below threshold
+var _yield_triggered := false
+var cmd_order := {}               # Commander mode tactical order override from BrainLink (/v1/ws)
 
 var tactic := "ADVANCE"
 var reason := "starting out"
@@ -41,6 +46,7 @@ var latencies: Array = []
 var last_error := ""
 var history: Array = []           # [t, tactic, source]
 var recent_lines: Array = []
+var lessons: Array = []
 var dealt5: Array = []            # [t, amount] in the last 5 s
 var taken5: Array = []
 
@@ -85,7 +91,8 @@ func attach(fighter, p_arena, p_skill: float, p_profile: Dictionary, p_control: 
 	arena = p_arena
 	skill = clampf(p_skill, 0.0, 1.0)
 	profile = p_profile
-	control_mode = p_control
+	hybrid = p_control == "hybrid"
+	control_mode = "keys" if hybrid else p_control      # the hybrid is key mode with the extras below
 	rng.seed = seed_value
 	aim_sigma_deg = 1.4 * (1.8 - 1.2 * skill)     # sim/agents.py: base aim error x (1.8 - 1.2 skill)
 	reaction = 0.55 - 0.35 * skill
@@ -103,6 +110,30 @@ func attach(fighter, p_arena, p_skill: float, p_profile: Dictionary, p_control: 
 		source = "llm"
 
 
+func set_team_id(new_team: int, new_color: Color) -> void:
+	if me != null and me.has_method("set_team_id"):
+		me.set_team_id(new_team, new_color)
+	target = null
+	visible = []
+	memory.clear()
+
+
+func apply_commander_order(o: Dictionary) -> void:
+	var tp: Array = o.get("target_pos", [])
+	if tp.size() < 3:
+		return
+	var act := str(o.get("action", "ATTACK"))
+	cmd_order = {
+		"goal": Vector3(float(tp[0]), float(tp[1]), float(tp[2])),
+		"hold": bool(o.get("hold", false)),
+		"action": act,
+		"until": (arena.t if arena != null else 0.0) + 6.0,
+	}
+	tactic = act if TACTICS.has(act) else "ADVANCE"
+	reason = "Commander order: " + act
+	source = "llm"
+
+
 func uses_model() -> bool:
 	return str(profile.get("kind", "none")) != "none"
 
@@ -117,6 +148,24 @@ func on_respawn() -> void:
 	_nav_goal = Vector3(INF, INF, INF)
 	next_think = 0.0
 	_last_move = Vector2.ZERO
+
+
+func on_death(t: float, shooter) -> void:
+	if not uses_model() or not model_ready or arena.link == null:
+		return
+	var dealt := 0.0
+	for x in dealt5:
+		dealt += float(x[1])
+	var taken := 0.0
+	for x in taken5:
+		taken += float(x[1])
+	arena.link.send({"type": "coach", "id": str(me.fid), "facts": {
+		"t": int(round(t)),
+		"tactic": tactic,
+		"dealt5": int(round(dealt)),
+		"taken5": int(round(taken)),
+		"cause": shooter.fname if shooter != null else "?",
+	}})
 
 
 # ------------------------------------------------------------ the frame
@@ -141,6 +190,15 @@ func control(f, delta: float) -> void:
 	f.events.clear()
 	dealt5 = dealt5.filter(func(x): return t - float(x[0]) < 5.0)
 	taken5 = taken5.filter(func(x): return t - float(x[0]) < 5.0)
+	if yield_hp_pct > 0.0 and not _yield_triggered and f.alive and f.hp > 0.0 \
+			and (f.hp / maxf(1.0, f.max_hp)) * 100.0 <= yield_hp_pct:
+		_yield_triggered = true
+		f.set_yielded(true)
+		if arena != null and arena.has_method("on_unit_yielded"):
+			arena.on_unit_yielded(f)
+	if f.yielded:
+		_hold_still(f)
+		return
 	_perceive(t)
 	_think(t)
 	if key_mode():
@@ -166,9 +224,11 @@ func _hold_still(f) -> void:
 
 # ----------------------------------------------------------- perception
 func _enemies() -> Array:
+	if me.yielded or me.team == 2:
+		return []
 	var out := []
 	for o in arena.fighters:
-		if o.team != me.team:
+		if o.team != me.team and o.team != 2 and not o.yielded:
 			out.append(o)
 	return out
 
@@ -199,6 +259,13 @@ func _perceive(t: float) -> void:
 		if (d < 4.0 or _in_front(e.global_position, FOV_DEG / 2.0)) and los(eye, e.chest()):
 			visible.append(e)
 			memory[e.fid] = [e.global_position, t]
+			_vel_est[e.fid] = (_vel_est[e.fid] as Vector3).lerp(e.velocity, 0.45) if _vel_est.has(e.fid) else e.velocity
+			if hybrid and not _seen.has(e.fid):
+				_urgent = true                         # an enemy came into view: ask the model now
+	if hybrid:
+		_seen = {}
+		for e in visible:
+			_seen[e.fid] = true
 	if t >= _next_hear:
 		_next_hear = t + 1.0
 		for e in _enemies():
@@ -269,7 +336,9 @@ func _think(t: float) -> void:
 		asked_t = t
 		_asked_ms = Time.get_ticks_msec()
 		calls += 1
-		arena.link.send({"type": "think", "id": str(me.fid), "report": report(t)})
+		var rep := report(t)
+		_rec_prompt("think_prompt", {"prompt": rep, "tactic": tactic, "source": source})
+		arena.link.send({"type": "think", "id": str(me.fid), "report": rep})
 	if not uses_model():
 		# only an AI that was chosen as "Built-in playbook" plays by rules; a model's fighter
 		# never falls back to them: it keeps its model's last call (or waits for the first one)
@@ -294,6 +363,8 @@ func on_tactic(msg: Dictionary) -> void:
 		next_think = maxf(next_think, t + pace_s)        # tactics: the same pacing
 	last_error = ""
 	_set_tactic(str(msg.get("tactic", "ADVANCE")), str(msg.get("reason", "")), str(msg.get("say", "")), "llm", t)
+	_rec_prompt("think_answer", {"tactic": tactic, "reason": reason, "say": str(msg.get("say", "")),
+			"latency_s": snappedf(float(latencies[-1]), 0.001) if not latencies.is_empty() else 0.0})
 
 
 func on_fail(msg: Dictionary) -> void:
@@ -302,9 +373,14 @@ func on_fail(msg: Dictionary) -> void:
 		return                     # the answer in progress still comes (keys_done / tactic)
 	waiting = false
 	_keys_busy = false
+	_briefing = false
 	errors += 1
 	fail_streak += 1
 	last_error = err
+	if hybrid and "429" in err:          # rate limited: wait, twice as long each time (up to 30 s)
+		_backoff_s = clampf(maxf(2.0, _backoff_s * 2.0), 2.0, 30.0)
+		_backoff_until = arena.t + _backoff_s
+	_rec_prompt("fail", {"error": err})
 
 
 func _set_tactic(new_tactic: String, new_reason: String, line: String, src: String, t: float) -> void:
@@ -318,6 +394,7 @@ func _set_tactic(new_tactic: String, new_reason: String, line: String, src: Stri
 	reason = new_reason
 	source = src
 	history.append([snappedf(t, 0.1), new_tactic, src])
+	_rec_prompt("tactic_change", {"tactic": new_tactic, "reason": new_reason, "source": src, "say": line})
 	if line != "":
 		var repeat := false
 		for s in recent_lines:
@@ -391,7 +468,8 @@ static func compass(dx: float, dz: float) -> String:
 
 func report(t: float) -> String:
 	var left := maxf(0.0, arena.round_s - t)
-	var lines := ["Time left %d:%02d. First to %d kills wins." % [int(left) / 60, int(left) % 60, arena.kills_to_win]]
+	var goal := "Most kills wins." if arena.kills_to_win <= 0 else ("First to %d kills wins." % arena.kills_to_win)
+	var lines := ["Time left %d:%02d. %s" % [int(left) / 60, int(left) % 60, goal]]
 	var score := []
 	for f in arena.fighters:
 		score.append("\"%s\" %d" % [f.fname, f.kills])
@@ -439,6 +517,8 @@ func report(t: float) -> String:
 	for x in taken5:
 		taken += float(x[1])
 	lines.append("Last 5 s: you dealt %d damage and took %d." % [int(dealt), int(taken)])
+	if not lessons.is_empty():
+		lines.append("Coach lessons: " + " | ".join(lessons))
 	if not recent_lines.is_empty():
 		var q := []
 		for s in recent_lines:
@@ -468,6 +548,11 @@ func _cover_points_near(p: Vector3, radius: float) -> Array:
 func _execute(t: float) -> Dictionary:
 	# Where to go and how: {"goal": Vector3 or null, "sprint", "crouch", "hold"} ("hold": stand still to shoot).
 	var p: Vector3 = me.global_position
+	if control_mode == "commander_squad" and not cmd_order.is_empty() and t <= float(cmd_order.get("until", -1.0)):
+		var g: Vector3 = cmd_order["goal"]
+		var h: bool = bool(cmd_order.get("hold", false)) and p.distance_to(g) < 2.0
+		return {"goal": null if h else g, "sprint": p.distance_to(g) > 15.0 and target == null,
+				"crouch": h and target == null, "hold": h and target != null}
 	var e = enemy_pos()
 	var d: float = p.distance_to(e) if e != null else 999.0
 	var sees: bool = target != null
@@ -687,7 +772,8 @@ func _aim_and_fire(t: float, delta: float) -> void:
 	_turn_toward(want_yaw, want_pitch, delta)
 	var err := absf(wrapf(want_yaw - f.rotation.y, -PI, PI)) + absf(want_pitch - f.pitch)
 	var reacted := t - target_seen_t >= reaction
-	f.ctrl["fire"] = reacted and err < deg_to_rad(2.0) and visible.has(target) and f.reload_timer <= 0.0
+	var tol := deg_to_rad(maxf(2.0, minf(14.0, rad_to_deg(atan2(0.32, maxf(d, 0.5))))))
+	f.ctrl["fire"] = reacted and err < tol and visible.has(target) and f.reload_timer <= 0.0
 
 
 var _asked_ms := 0
@@ -804,6 +890,32 @@ var _last_key_t := -99.0
 var _last_move := Vector2.ZERO     # the last move the model's keys made (kept while out of keys)
 var glide_s := 0.0                 # time spent keeping that move
 
+# "Hybrid" control (docs/report/arch_compare/r3/findings.md): key mode, and out of keys the model's
+# own last move for HYB_CACHE_AFTER_S, then a cached FIRST ACTION of this model for a similar
+# situation (server/answer_base.py: nearest neighbours, trusted per situation type by shadow checks
+# against every live answer), then standing still. The live answer always replaces a cached one.
+# Requests go out at once on events (an enemy comes into view, damage, respawn) and back off after
+# HTTP 429. Never the playbook.
+const HYB_L1_AFTER_S := 0.12
+const HYB_CACHE_AFTER_S := 0.4
+var hybrid := false
+var cache_s := 0.0                 # time cached answers drove the fighter
+var cache_served := 0
+var _feats := {}                   # the last situation as numbers (for the answer base)
+var _hint_keys: Array = []         # aim keys toward the enemy that matters, from the last situation
+var _last_sig := ""                # current AnswerCache signature bucket for L1 hot lookup
+var _l1_cache := {}                # in-process L1 cache: sig -> head ("AIM S", "U", ...)
+var _cache_asked := false          # asked the answer base during this gap
+var _cache_sig_asked := ""         # signature that triggered the last L2 lookup
+var _from_cache := false           # the presses in the queue came from the answer base
+var _cache_tier := ""              # "L1" or "L2" for current cached queue
+var _answer_keys: Array = []       # streamed key tokens collected for the current LLM reply
+var _backoff_s := 0.0
+var _backoff_until := -1.0
+var _seen := {}                    # enemy fid -> true while in view
+var _vel_est := {}                 # enemy fid -> smoothed velocity Vector3 (alpha-beta tracker)
+var _briefing := false             # true while waiting on initial brief() warm-up
+
 
 func key_mode() -> bool:
 	return control_mode == "keys" and uses_model() and model_ready
@@ -812,11 +924,15 @@ func key_mode() -> bool:
 func brief() -> void:
 	# Before the match: the model reads the rules and examples once (llama.cpp keeps them cached).
 	_keys_busy = true
+	_briefing = true
+	_sent_t = maxf(0.0, arena.t)
+	_last_key_t = _sent_t
 	arena.link.send({"type": "brief", "id": str(me.fid)})
 
 
 func on_briefed(msg: Dictionary) -> void:
 	_keys_busy = false
+	_briefing = false
 	briefed_s = float(msg.get("s", 0.0))
 
 
@@ -836,6 +952,10 @@ func on_key(msg: Dictionary) -> void:
 	if aid != _answer:
 		_answer = aid
 		_queue.clear()                 # the press in progress finishes; the rest is replaced
+		_from_cache = false            # a live answer always replaces a cached one
+		_cache_tier = ""
+		_answer_keys = []
+	_answer_keys.append(("+" if chord else "") + key)
 	var last = _queue.back() if not _queue.is_empty() else _current
 	if chord and last != null:
 		last["keys"].append(key)
@@ -850,12 +970,27 @@ func on_key(msg: Dictionary) -> void:
 
 func on_keys_done(msg: Dictionary) -> void:
 	_keys_busy = false
+	_briefing = false
 	var n := int(msg.get("n", 0))
+	var fb := bool(msg.get("cache_fallback", false))
+	var err_msg := str(msg.get("error", ""))
+	if fb:
+		cache_served += 1
+		_from_cache = true
+		_cache_tier = "KNN"
 	if n > 0:
 		key_valid += 1
 		keys_sent += n
-		last_error = ""
-		if _key_sent_ms > 0:
+		if fb and err_msg != "":
+			last_error = err_msg
+			errors += 1
+			fail_streak += 1
+			if err_msg.find("429") != -1 or err_msg.to_lower().find("rate") != -1:
+				_backoff_s = minf(12.0, maxf(1.5, _backoff_s * 2.0))
+		else:
+			last_error = ""
+			_backoff_s = 0.0
+		if not fb and _key_sent_ms > 0:
 			key_totals.append((Time.get_ticks_msec() - _key_sent_ms) / 1000.0)   # the whole answer
 			if key_totals.size() > 400:
 				key_totals = key_totals.slice(key_totals.size() - 400)
@@ -863,6 +998,60 @@ func on_keys_done(msg: Dictionary) -> void:
 	else:
 		last_error = "answer had no keys"
 	_done_t = arena.t
+	_rec_prompt("keys_answer", {"answer_id": _answer, "keys": _answer_keys.duplicate(), "n": n,
+			"first_s": snappedf(float(key_latencies[-1]), 0.001) if not key_latencies.is_empty() else null,
+			"total_s": snappedf(float(key_totals[-1]), 0.001) if not key_totals.is_empty() else null,
+			"error": last_error})
+
+
+func _play_cached(head: String, tier := "L2") -> bool:
+	if head == "" or _current != null or not _queue.is_empty():
+		return false
+	for tok in head.split(" ", false):
+		var ks: Array = _hint_keys if tok == "AIM" else [tok.trim_prefix("+")]
+		for k in ks:
+			if KEYS.has(k):
+				_queue.append({"keys": [k], "left": KEYS[k][1] * KEY_STEP_S, "started": false})
+	if _queue.is_empty():
+		return false
+	_answer = -2                       # the next live answer replaces these presses
+	_from_cache = true
+	_cache_tier = tier
+	cache_served += 1
+	return true
+
+
+func on_cached(msg: Dictionary) -> void:
+	# Hybrid L2 reply: sync L1 hot table and play immediately if still out of keys.
+	var head := str(msg.get("head", ""))
+	var sig := str(msg.get("sig", ""))
+	if sig != "":
+		if head != "":
+			_l1_cache[sig] = head
+		else:
+			_l1_cache.erase(sig)
+	var played := _play_cached(head, "L2")
+	_rec_prompt("cache_l2", {"sig": sig, "head": head, "played": played, "hint_keys": _hint_keys.duplicate()})
+
+
+func on_cache_sync(msg: Dictionary) -> void:
+	var sig := str(msg.get("sig", ""))
+	var head := str(msg.get("head", ""))
+	if sig != "":
+		if head != "":
+			_l1_cache[sig] = head
+		else:
+			_l1_cache.erase(sig)
+		_rec_prompt("cache_sync", {"sig": sig, "head": head})
+
+
+func on_lesson(msg: Dictionary) -> void:
+	var s := str(msg.get("lesson", "")).strip_edges()
+	if s == "" or (not lessons.is_empty() and str(lessons[-1]) == s):
+		return
+	lessons.append(s)
+	if lessons.size() > 3:
+		lessons = lessons.slice(lessons.size() - 3)
 
 
 func _remaining_s() -> float:
@@ -877,22 +1066,29 @@ func _request_keys(t: float) -> void:
 		# a cloud provider may hold answers back (rate limits: Gemini's free tier answers in ~11 s after
 		# a few quick requests), so cloud models get much longer before an answer counts as lost
 		var lost := maxf(KEYS_LOST_S if str(profile.get("kind", "")) != "cloud" else CLOUD_LOST_S, _ema_first * 5.0)
+		if _briefing:
+			lost = maxf(lost, 45.0)            # cold CPU prefix eval (~1882 tokens) needs >25 s once per engine
 		if t - _sent_t > lost and t - _last_key_t > lost:
 			# no key and no end of answer for this long: drop that answer and ask again
 			arena.link.send({"type": "cancel", "id": str(me.fid)})
 			_keys_busy = false
+			_briefing = false
 			_urgent = true
 			if not _first_seen and _key_sent_ms > 0:
-				key_latencies.append((Time.get_ticks_msec() - _key_sent_ms) / 1000.0)   # at least this slow
+				var waited := (Time.get_ticks_msec() - _key_sent_ms) / 1000.0
+				key_latencies.append(waited)   # at least this slow
+				_ema_first = clampf(maxf(_ema_first, waited), 0.1, 4.0)
 			last_error = "no answer for %d s; asking again" % int(lost)
 			return
-		if _urgent and t - _sent_t > URGENT_GAP_S and _ema_first < 1.0:
+		if not _briefing and _urgent and t - _sent_t > URGENT_GAP_S and _ema_first < 1.0:
 			arena.link.send({"type": "cancel", "id": str(me.fid)})   # a fast model's old answer: ask again
 			_urgent = false
 		return
 	var lead := clampf(_ema_first * 1.3, 0.1, 1.5)       # ask before the keys run out
-	if pace_s > 0.0 and t - _done_t < pace_s:
+	if pace_s > 0.0 and t - _done_t < pace_s and not (hybrid and _urgent):
 		return                                           # a cloud model that is being slowed down: wait
+	if hybrid and t < _backoff_until:
+		return                                           # the provider said 429: wait before asking again
 	if _urgent or _remaining_s() <= lead:
 		_keys_busy = true
 		_sent_t = t
@@ -902,7 +1098,14 @@ func _request_keys(t: float) -> void:
 		key_calls += 1
 		if arena.args.has("debug-keys"):
 			print("KEYS_SEND t=%.2f link=%s remaining=%.2f" % [t, arena.link.state, _remaining_s()])
-		arena.link.send({"type": "keys", "id": str(me.fid), "situation": situation(t)})
+		var sit := situation(t)
+		var msg := {"type": "keys", "id": str(me.fid), "situation": sit}
+		if hybrid:
+			msg["feats"] = _feats                        # the answer base checks itself against this answer
+			msg["hint_keys"] = _hint_keys
+		_rec_prompt("keys_prompt", {"prompt": sit, "sig": _last_sig, "feats": _feats.duplicate(),
+				"hint_keys": _hint_keys.duplicate()})
+		arena.link.send(msg)
 
 
 func _key_frame(f, delta: float, t: float) -> bool:
@@ -911,25 +1114,51 @@ func _key_frame(f, delta: float, t: float) -> bool:
 		_current = _queue.pop_front() if not _queue.is_empty() else null
 	if _current != null:
 		_idle_since = -1.0
+		_cache_asked = false
+		_cache_sig_asked = ""
 	elif _idle_since < 0.0:
 		_idle_since = t
+		_from_cache = false
 	if _current == null:
-		# out of keys while the model thinks: no shots, no turns; keep the last move for a moment
+		# out of keys while the model thinks: check L1 hot cache first, else ask L2 async after gap
 		var idle := t - _idle_since
-		_hold_still(f)
-		_level_gun(f, delta)
-		var glide := _glide_move(idle)
-		if glide != Vector2.ZERO:
-			f.ctrl["move"] = glide
-			glide_s += delta
-		standing_in = idle >= STANDIN_AFTER_S
-		if standing_in:
-			standin_s += delta                   # counted as "not the model" on the card
-		else:
-			model_s += delta                     # a short gap between answers
-		return true
+		if hybrid and idle >= HYB_L1_AFTER_S:
+			situation(t)
+			var l1_head := str(_l1_cache.get(_last_sig, ""))
+			if l1_head != "" and _play_cached(l1_head, "L1"):
+				_rec_prompt("cache_l1", {"sig": _last_sig, "head": l1_head, "hint_keys": _hint_keys.duplicate()})
+				_current = _queue.pop_front()
+		if _current == null:
+			if hybrid and _cache_sig_asked != _last_sig:
+				_cache_asked = false         # situation changed: allow fresh L2 lookup
+			if hybrid and idle >= HYB_CACHE_AFTER_S and not _cache_asked:
+				_cache_asked = true          # async L2 lookup (on_cached updates L1 too)
+				_cache_sig_asked = _last_sig
+				situation(t)
+				var cache_msg := {"type": "cache", "id": str(me.fid), "feats": _feats}
+				if fail_streak > 0:
+					cache_msg["fallback"] = true
+				arena.link.send(cache_msg)
+			_hold_still(f)
+			_level_gun(f, delta)
+			var glide := _glide_move(idle)
+			if glide != Vector2.ZERO:
+				f.ctrl["move"] = glide
+				glide_s += delta
+			standing_in = idle >= STANDIN_AFTER_S
+			if standing_in:
+				standin_s += delta           # counted as "not the model" on the card
+			else:
+				model_s += delta             # a short gap between answers
+			return true
+		_idle_since = -1.0
+		_cache_asked = false
+		_cache_sig_asked = ""
 	standing_in = false
-	model_s += delta
+	if _from_cache:
+		cache_s += delta                         # the model's own earlier answer, not a live one
+	else:
+		model_s += delta
 	for k in ["move", "fire", "crouch", "jump", "sprint", "parry", "dash"]:
 		f.ctrl[k] = Vector2.ZERO if k == "move" else false
 	_level_gun(f, delta)
@@ -979,9 +1208,11 @@ func _lead_s() -> float:
 
 
 func _led_bearing(e) -> float:
-	# The enemy's bearing when the model's shot goes out: both fighters moved on at their speed.
-	var lead := _lead_s()
-	var ev: Vector3 = e.velocity
+	# The enemy's bearing when the model's shot goes out: smoothed velocity, capped by distance so
+	# close-range targets are never projected metres past their body.
+	var d: float = me.global_position.distance_to(e.global_position)
+	var lead := minf(_lead_s(), maxf(0.05, d / 16.0))
+	var ev: Vector3 = _vel_est.get(e.fid, e.velocity)
 	var mv: Vector3 = me.velocity
 	var at: Vector3 = e.global_position + Vector3(ev.x, 0.0, ev.z) * lead
 	var from: Vector3 = me.global_position + Vector3(mv.x, 0.0, mv.z) * lead
@@ -1031,15 +1262,44 @@ func _bearing(p: Vector3) -> float:
 
 
 func _free(yaw_deg: float) -> int:
-	# Metres it can walk in a direction before something blocks it (up to 15).
+	# Metres it can walk in a direction before a wall or another fighter blocks it (up to 15).
 	var a := deg_to_rad(yaw_deg)
 	var dir := Vector3(sin(a), 0.0, -cos(a))
 	var from: Vector3 = me.global_position + Vector3(0, 0.6, 0)
-	var q := PhysicsRayQueryParameters3D.create(from, from + dir * 15.0, LAYER_WORLD)
+	var q := PhysicsRayQueryParameters3D.create(from, from + dir * 15.0, LAYER_WORLD | 2)
+	q.exclude = [me.get_rid()]
 	var hit: Dictionary = me.get_world_3d().direct_space_state.intersect_ray(q)
 	if hit.is_empty():
 		return 15
 	return maxi(0, int(from.distance_to(hit["position"]) - 0.45))
+
+
+static func _cache_sig(f: Dictionary) -> String:
+	# Matches client.answer_cache.AnswerCache.key for Godot L1 hot lookup.
+	var hp := float(f.get("hp", 100.0))
+	var ammo := float(f.get("ammo", 0.0))
+	var enemy := str(f.get("enemy", "unknown"))
+	var parts: Array[String] = [
+		"h0" if hp < 30.0 else ("h1" if hp < 60.0 else "h2"),
+		"a0" if ammo <= 0.0 else ("a1" if ammo < 10.0 else "a2"),
+		enemy,
+	]
+	if (enemy == "visible" or enemy == "last_seen") and f.get("rel") != null:
+		var rel := float(f["rel"])
+		var a := absf(rel)
+		var side := "r" if rel > 0.0 else "l"
+		parts.append("ahead" if a < 3.0 else (side + ("1" if a < 20.0 else ("2" if a < 60.0 else "3"))))
+		var d := float(f.get("dist", 0.0)) if f.get("dist") != null else 0.0
+		parts.append("d0" if d < 10.0 else ("d1" if d < 25.0 else ("d2" if d < 50.0 else "d3")))
+	if bool(f.get("aiming", false)):
+		parts.append("aim")
+	if bool(f.get("incoming", false)):
+		parts.append("inc")
+	if float(f.get("free_ahead", 15.0)) < 2.0:
+		parts.append("wall")
+	if bool(f.get("health_pick", false)) and hp < 30.0:
+		parts.append("hp!")
+	return "|".join(parts)
 
 
 func situation(t: float) -> String:
@@ -1056,9 +1316,18 @@ func situation(t: float) -> String:
 	var enemies := _enemies()
 	enemies.sort_custom(func(a, b): return me.global_position.distance_to(a.global_position) < me.global_position.distance_to(b.global_position))
 	var incoming := ""
+	var free_ahead := _free(yaw)
+	# the situation as numbers, for the hybrid's answer base (same fields as client/answer_cache.vec_of)
+	var feats := {"hp": int(me.hp), "ammo": me.ammo + me.reserve, "free_ahead": free_ahead, "enemy": "unknown",
+			"rel": null, "dist": null, "aiming": false, "incoming": false, "health_pick": false}
+	var hint: Array = []
+	var first := true
 	for e in enemies.slice(0, 2):
 		if not e.alive:
 			lines.append("enemy %s: down" % e.fname)
+			if first:
+				feats["enemy"] = "down"
+			first = false
 			continue
 		var d: float = me.global_position.distance_to(e.global_position)
 		if visible.has(e):
@@ -1068,27 +1337,44 @@ func situation(t: float) -> String:
 			var aiming := absf(rad_to_deg(Vector2(e_fwd.x, e_fwd.z).angle_to(Vector2(to_me.x, to_me.z)))) < 12.0
 			lines.append("enemy %s: %s (%+.0f) %dm, visible, hp %d%s%s" % [e.fname, aim_hint(rel), rel, int(round(d)),
 					int(round(e.hp / 10.0) * 10), ", crouched" if e.crouching else "", ", aiming at you" if aiming else ""])
+			if first:
+				feats.merge({"enemy": "visible", "rel": rel, "dist": d, "aiming": aiming}, true)
+				hint = aim_keys(rel)
 			if aiming and e.fire_timer > 0.0 and incoming == "":
 				# hitscan rounds arrive at once: a shot from someone aiming at you is the warning
 				var r := absf(rel)
 				incoming = "ahead" if r < 45.0 else (("the right" if rel > 0 else "the left") if r < 135.0 else "behind")
 		elif memory.has(e.fid):
 			var m: Vector3 = memory[e.fid][0]
-			lines.append("enemy %s: not visible, last seen %s %dm %ds ago" % [e.fname, aim_hint(_bearing(m)),
+			var mrel := _bearing(m)
+			lines.append("enemy %s: not visible, last seen %s %dm %ds ago" % [e.fname, aim_hint(mrel),
 					int(round(me.global_position.distance_to(m))), int(round(t - float(memory[e.fid][1])))])
+			if first:
+				feats.merge({"enemy": "last_seen", "rel": mrel, "dist": me.global_position.distance_to(m)}, true)
+				hint = aim_keys(mrel)
 		else:
 			var o: Vector3 = e.global_position - me.global_position
-			lines.append(("enemy %s: not visible, heard to the %s" % [e.fname, compass(o.x, o.z)]) if d < 30.0
+			var heard := d < 30.0
+			lines.append(("enemy %s: not visible, heard to the %s" % [e.fname, compass(o.x, o.z)]) if heard
 					else "enemy %s: position unknown" % e.fname)
+			if first and heard:
+				feats["enemy"] = "heard"
+		first = false
 	if incoming != "":
 		lines.append("bullet incoming from %s" % incoming)
+		feats["incoming"] = true
 	var pk: Array = arena.pickup_list()
 	pk.sort_custom(func(a, b): return me.global_position.distance_to(a["pos"]) < me.global_position.distance_to(b["pos"]))
 	if not pk.is_empty():
 		var parts := []
 		for k in pk.slice(0, 2):
 			parts.append("%s %s %dm" % [k["ptype"], aim_hint(_bearing(k["pos"])), int(round(me.global_position.distance_to(k["pos"])))])
+			if k["ptype"] == "health":
+				feats["health_pick"] = true
 		lines.append("pickups: " + ", ".join(parts))
+	_feats = feats
+	_hint_keys = hint
+	_last_sig = _cache_sig(feats)
 	var dealt := 0.0
 	var taken := 0.0
 	for x in dealt5:
@@ -1098,7 +1384,50 @@ func situation(t: float) -> String:
 		if t - float(x[0]) < 2.0:
 			taken += float(x[1])
 	lines.append("last 2s: dealt %d, took %d" % [int(dealt), int(taken)])
+	if not lessons.is_empty():
+		lines.append("coach: " + str(lessons[-1]))
 	return "\n".join(lines)
+
+
+func _rec_prompt(ev: String, extra := {}) -> void:
+	var row := {"event": ev, "fid": me.fid, "name": me.fname, "control_mode": control_mode, "hybrid": hybrid}
+	row.merge(extra, true)
+	arena.record("prompt", row)
+
+
+func trace_snapshot() -> Dictionary:
+	var sees := []
+	for e in visible:
+		sees.append({
+			"id": e.fid,
+			"name": e.fname,
+			"dist": snappedf(me.global_position.distance_to(e.global_position), 0.1),
+			"bearing_deg": snappedf(_bearing(e.global_position), 0.1),
+			"hp": int(ceil(e.hp)),
+			"crouching": e.crouching,
+		})
+	var yaw := _yaw_deg()
+	var action_mode := source
+	if key_mode():
+		if _current == null:
+			action_mode = "glide" if me.ctrl.get("move", Vector2.ZERO) != Vector2.ZERO else "idle"
+		elif _from_cache:
+			action_mode = "keys_cache_" + _cache_tier.to_lower()
+		else:
+			action_mode = "keys_live"
+	elif not uses_model():
+		action_mode = "playbook"
+	return {
+		"control_mode": control_mode,
+		"hybrid": hybrid,
+		"action_mode": action_mode,
+		"tactic": tactic,
+		"source": source,
+		"pressed": pressed.duplicate(),
+		"target": target.fname if target != null else "",
+		"sees": sees,
+		"free": [_free(yaw), _free(yaw - 90.0), _free(yaw + 90.0), _free(yaw + 180.0)],
+	}
 
 
 func model_line() -> Array:
@@ -1114,7 +1443,8 @@ func model_line() -> Array:
 	var p50: float = float(lat[lat.size() / 2]) if not lat.is_empty() else 0.0
 	var speed := ("first key %d ms" % int(p50 * 1000.0)) if p50 < 1.0 else ("first key %.1f s" % p50)
 	var paced := (" · paced: asks every %.1f s (provider limit)" % pace_s) if pace_s > 0.05 else ""
-	return ["%s · model drove %d%% of the time%s" % [speed, int(round(drive_share() * 100.0)), paced], false]
+	var cached := (" · cached %d%%" % int(round(100.0 * cache_s / maxf(0.001, model_s + standin_s + cache_s)))) if hybrid else ""
+	return ["%s · model drove %d%% of the time%s%s" % [speed, int(round(drive_share() * 100.0)), cached, paced], false]
 
 
 static func _median(a: Array) -> float:
@@ -1134,5 +1464,6 @@ func key_stats() -> Dictionary:
 			"first_key_p50_s": snappedf(float(lat[lat.size() / 2]), 0.001) if not lat.is_empty() else null,
 			"key_mix": key_counts, "llm_share": snappedf(drive_share(), 0.001), "briefed_s": briefed_s,
 			"glide_s": snappedf(glide_s, 0.01), "lead_s": snappedf(_lead_s(), 0.001),
+			"hybrid": hybrid, "cache_s": snappedf(cache_s, 0.01), "cache_served": cache_served,
 			"total_p50_s": snappedf(float(_median(key_totals)), 0.001) if not key_totals.is_empty() else null,
 			"last_error": last_error}

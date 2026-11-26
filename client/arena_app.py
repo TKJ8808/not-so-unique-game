@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-4e4f2b38ba98d70422cf
 """Fighter arena: duel, free-for-all and team matches against AI fighters, or AI vs AI to watch.
 
 Every fighter has the player's body (sim/fighters.py), so nobody gets better speed, health or

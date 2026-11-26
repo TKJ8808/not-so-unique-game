@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-9ffc68466318999b9626
 extends SceneTree
 ## Lists the materials of an imported model: per mesh, each surface's material name, type and textures.
 ##   godot --headless --path godot --script res://tools/inspect_materials.gd -- path/inside/godot.fbx

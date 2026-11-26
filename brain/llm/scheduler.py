@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-61aaeef233db2942eff1
 """LLM scheduler with per-match latest-only slots.
 
 - Worker threads call engine.chat(system, user, schema). One worker for a local GPU model

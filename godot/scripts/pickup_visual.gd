@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-ea82509b1d11ffd827fe
 extends Node3D
 ## How a pickup looks: a model from res://assets/props (the syringe is the med kit; drums, jerry
 ## cans and nitro tanks from the power-ups pack are ammo and the power-ups) with a soft glow in the
@@ -23,7 +25,6 @@ const KINDS := {
 }
 const HEALTH_GLOW := Color(0.25, 1.0, 0.45)
 
-static var _pack: Node = null
 static var _cache := {}           # kind -> [Mesh, Material, Transform3D]
 
 var kind := ""
@@ -94,58 +95,58 @@ static func _part(k: String) -> Array:
 	# on the origin (the world places the pickup ~1 m above the ground and bobs it).
 	if _cache.has(k):
 		return _cache[k]
-	var out := []
 	if "--no-models" in OS.get_cmdline_user_args():
+		_cache[k] = []
+		return []
+	if k == "health":
+		var out := []
+		if ResourceLoader.exists(SYRINGE):
+			out = _fit_part(load(SYRINGE), _syringe_material(), 1.0, false, Transform3D.IDENTITY)
 		_cache[k] = out
 		return out
-	var mesh: Mesh = null
-	var mat: Material = null
-	var height := 0.7
-	var lay_down := false
-	var node_xf := Transform3D.IDENTITY        # the FBX node's own rotation and scale
-	if k == "health":
-		if ResourceLoader.exists(SYRINGE):
-			mesh = load(SYRINGE)
-			mat = _syringe_material()
-			height = 1.0
-			lay_down = false              # upright reads best from a distance
-	elif KINDS.has(k) and ResourceLoader.exists(PACK):
-		if _pack == null:
-			_pack = (load(PACK) as PackedScene).instantiate()
-		var src: MeshInstance3D = _pack.find_child(KINDS[k][0], true, false)
-		if src != null:
-			mesh = src.mesh
-			mat = _pack_material(KINDS[k][1], KINDS[k][2])
-			height = KINDS[k][3]
-			var n: Node = src
-			while n != null and n != _pack:
-				if n is Node3D:
-					node_xf = (n as Node3D).transform * node_xf
-				n = n.get_parent()
-			node_xf.origin = Vector3.ZERO
-	if mesh != null:
-		var box: AABB = node_xf * mesh.get_aabb()
-		var longest: float = maxf(box.size.y, maxf(box.size.x, box.size.z))
-		var s: float = height / maxf(box.size.y if not lay_down else longest, 0.0001)
-		var basis := Basis.from_scale(Vector3.ONE * s) * node_xf.basis
-		box = Transform3D(Basis.from_scale(Vector3.ONE * s), Vector3.ZERO) * box
-		var tilt := Basis.IDENTITY
-		if lay_down:
-			# the syringe: its longest axis tilted 30 degrees above level
-			if box.size.y == longest:
-				tilt = Basis(Vector3.FORWARD, PI / 2 - 0.52)
-			elif box.size.x == longest:
-				tilt = Basis(Vector3.FORWARD, 0.52)
-			else:
-				tilt = Basis(Vector3.RIGHT, 0.52)
-		basis = tilt * basis
-		var centre: Vector3 = tilt * (box.position + box.size / 2.0)
-		out = [mesh, mat, Transform3D(basis, -centre)]
-	_cache[k] = out
-	if _pack != null and KINDS.keys().all(func(x): return _cache.has(x)):
-		_pack.free()                    # every power-up's mesh is cached: the scene is not needed
-		_pack = null
-	return out
+	if KINDS.has(k):
+		var pack: Node = (load(PACK) as PackedScene).instantiate() if ResourceLoader.exists(PACK) else null
+		for kk in KINDS.keys():
+			if _cache.has(kk):
+				continue
+			var out := []
+			var spec: Array = KINDS[kk]
+			var src: MeshInstance3D = pack.find_child(spec[0], true, false) if pack != null else null
+			if src != null and src.mesh != null:
+				var node_xf := Transform3D.IDENTITY
+				var n: Node = src
+				while n != null and n != pack:
+					if n is Node3D:
+						node_xf = (n as Node3D).transform * node_xf
+					n = n.get_parent()
+				node_xf.origin = Vector3.ZERO
+				out = _fit_part(src.mesh, _pack_material(spec[1], spec[2]), spec[3], false, node_xf)
+			_cache[kk] = out
+		if pack != null:
+			pack.free()
+		return _cache[k]
+	_cache[k] = []
+	return []
+
+
+static func _fit_part(mesh: Mesh, mat: Material, height: float, lay_down: bool, node_xf: Transform3D) -> Array:
+	var box: AABB = node_xf * mesh.get_aabb()
+	var longest: float = maxf(box.size.y, maxf(box.size.x, box.size.z))
+	var s: float = height / maxf(box.size.y if not lay_down else longest, 0.0001)
+	var basis := Basis.from_scale(Vector3.ONE * s) * node_xf.basis
+	box = Transform3D(Basis.from_scale(Vector3.ONE * s), Vector3.ZERO) * box
+	var tilt := Basis.IDENTITY
+	if lay_down:
+		# the syringe: its longest axis tilted 30 degrees above level
+		if box.size.y == longest:
+			tilt = Basis(Vector3.FORWARD, PI / 2 - 0.52)
+		elif box.size.x == longest:
+			tilt = Basis(Vector3.FORWARD, 0.52)
+		else:
+			tilt = Basis(Vector3.RIGHT, 0.52)
+	basis = tilt * basis
+	var centre: Vector3 = tilt * (box.position + box.size / 2.0)
+	return [mesh, mat, Transform3D(basis, -centre)]
 
 
 static func _tex(path: String) -> Texture2D:

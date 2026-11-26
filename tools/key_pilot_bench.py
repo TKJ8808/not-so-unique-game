@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-ba09d8c5d35a5e298615
 """How fast and how sensibly a model presses keys (client/key_pilot.py), on real arena situations.
 
     python -m tools.key_pilot_bench                                  # the local Qwen2.5-1.5B GGUF

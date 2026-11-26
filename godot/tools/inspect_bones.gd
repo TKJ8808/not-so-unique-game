@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-2b1bde48616cbf44ac87
 extends SceneTree
 ## Prints a character's bone names (to find the hand, finger and spine bones).
 ##   godot --headless --path godot --script res://tools/inspect_bones.gd -- assets/characters/soldier/character.fbx

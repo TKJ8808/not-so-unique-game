@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-c81c10856d9c7ce1fb6e
 extends CharacterBody3D
 ## The human player: third-person camera (V for first person), WASD, mouse aim, left click fire,
 ## Space jump, Shift sprint, C crouch (hold), K parry, R reload. Same moves and numbers as the
@@ -8,6 +10,7 @@ const Visual := preload("res://scripts/character_visual.gd")
 const Tracer := preload("res://scripts/tracer.gd")
 const Gun := preload("res://scripts/gun.gd")
 const ScopeOverlay := preload("res://scripts/scope_overlay.gd")
+const Vfx := preload("res://scripts/vfx.gd")
 
 const FOV := 70.0
 const SCOPE_FOV := 17.5           # a standard 4x scope
@@ -53,6 +56,7 @@ var hits := 0
 var trace_frames := 0             # print this many physics frames (debugging)
 
 var _pitch := -0.15
+var _recoil := 0.0
 var _in_hands := false            # the rifle follows the soldier's hands (not the aim pivot)
 var _shape: CapsuleShape3D
 var _pivot: Node3D
@@ -119,9 +123,11 @@ func _unhandled_input(event: InputEvent) -> void:
 	if autoplay or not alive:
 		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		var sens := MOUSE_SENS * _cam.fov / FOV            # slower turning when zoomed in
+		var fov_base := clampf(float(Session.get_setting("fov", FOV)), 55.0, 100.0)
+		var sens := MOUSE_SENS * float(Session.get_setting("mouse_sens", 1.0)) * _cam.fov / fov_base
+		var y_sign := -1.0 if bool(Session.get_setting("invert_y", false)) else 1.0
 		rotation.y -= event.relative.x * sens
-		_pitch = clampf(_pitch - event.relative.y * sens, -1.2, 1.0)
+		_pitch = clampf(_pitch - event.relative.y * sens * y_sign, -1.2, 1.0)
 	elif event is InputEventKey and event.pressed and not event.echo:
 		var cat := _category(event.physical_keycode)
 		if cat != "" and telemetry != null:
@@ -201,7 +207,8 @@ func _physics_process(delta: float) -> void:
 	if firing:
 		_fire()
 	near_cover = _near_cover()
-	_pivot.rotation.x = _pitch
+	_recoil = move_toward(_recoil, 0.0, delta * 0.14)
+	_pivot.rotation.x = clampf(_pitch + _recoil, -1.25, 1.05)
 	_pivot.position.y = move_toward(_pivot.position.y, 1.0 if crouching else 1.55, delta * 2.8)   # with the body
 	_update_camera(delta)
 	var view_model := first_person or _zoom > 0.0       # body hidden: the rifle stays under the eyes
@@ -221,7 +228,7 @@ func _update_camera(delta: float) -> void:
 		_was_scoped = scoped
 		Sfx.play("scope_in" if scoped else "scope_out", -4.0, 0.02)
 	var k := _zoom * _zoom * (3.0 - 2.0 * _zoom)
-	_cam.fov = lerpf(FOV, SCOPE_FOV, k)
+	_cam.fov = lerpf(clampf(float(Session.get_setting("fov", FOV)), 55.0, 100.0), SCOPE_FOV, k)
 	_arm.spring_length = lerpf(0.0 if first_person else 3.6, 0.0, k)
 	_arm.position.x = lerpf(0.0 if first_person else 0.55, 0.0, k)
 	_visual.visible = not first_person and _zoom < 0.5
@@ -281,15 +288,23 @@ func _fire() -> void:
 	# through the scope: from just below and right of the eye, so the tracer streaks in (not a dot)
 	var from: Vector3 = gun.muzzle_position() if _zoom < 0.6 else _cam.global_transform * SCOPE_TRACER_FROM
 	gun.kick()
+	_recoil = minf(0.06, _recoil + 0.015)
 	var to := _cam.global_position + (-_cam.global_transform.basis.z) * 150.0
 	if _ray.is_colliding():
 		to = _ray.get_collision_point()
 		var hit = _ray.get_collider()
-		Sfx.at("body_hit" if hit != null and hit.has_method("take_damage") else "impact", to, -5.0, 2.5, 40.0)
-		if hit != null and hit.has_method("take_damage") and hit != self:
+		var is_body := hit != null and hit.has_method("take_damage")
+		Sfx.at("body_hit" if is_body else "impact", to, -5.0, 2.5, 40.0)
+		Vfx.impact(_tracer_root, to, _ray.get_collision_normal(), is_body, Color(0.5, 0.95, 1.0))
+		if hit != null and hit.has_method("break_hit"):
+			hit.break_hit(DAMAGE, to)
+		if is_body and hit != self:
 			var dealt: float = hit.take_damage(DAMAGE, -1, global_position)
 			if dealt > 0.0:
 				hits += 1
+				var parent := get_parent()
+				if parent != null and "hud" in parent and parent.hud != null:
+					parent.hud.hitmarker()
 				Sfx.play("kill" if not hit.alive else "hitmarker", -3.0 if not hit.alive else -4.0, 0.0 if not hit.alive else 0.08)
 				if telemetry != null:
 					telemetry.event({"kind": "hit", "amount": dealt, "target": hit.bot_id})

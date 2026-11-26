@@ -1,3 +1,5 @@
+// Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+// Original work of Tarun Kumar Jain. Signature: EM3-1247744a8947e0514fc8
 // Elder Mind multiplayer server (Colyseus 0.18).
 //
 // One "fight" room per party. The player who creates the room hosts the match: their PC runs the

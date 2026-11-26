@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-6918bd081f6589cd3b05
 import numpy as np
 import scipy.stats as stats
 from dataclasses import dataclass

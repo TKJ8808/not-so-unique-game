@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-a54963992496920aaf02
 """LAN multiplayer: packets, UDP endpoints and game discovery.
 
 One PC hosts. It runs the match (sim/fighters.py) and every AI fighter, and it decides what

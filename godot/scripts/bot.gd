@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-0f13853a245db5b6ea95
 extends CharacterBody3D
 ## An enemy bot. The brain server decides where it goes and what it does (orders in protocol v1:
 ## action, target, hold, engage range); the bot walks there on the navigation mesh and fights
@@ -8,6 +10,7 @@ extends CharacterBody3D
 const Visual := preload("res://scripts/character_visual.gd")
 const Tracer := preload("res://scripts/tracer.gd")
 const Gun := preload("res://scripts/gun.gd")
+const Vfx := preload("res://scripts/vfx.gd")
 
 const SPEED := 5.0
 const FIRE_RATE := 0.8            # settings.BOT_FIRE_RATE
@@ -41,11 +44,16 @@ var _rng := RandomNumberGenerator.new()
 var _tracer_root: Node
 
 
+var _step_dist := 0.0
+var _color := Color(1.0, 0.35, 0.3)
+
+
 func setup(id: String, hp_max: float, pl: Node3D, color: Color) -> void:
 	bot_id = id
 	max_hp = hp_max
 	hp = hp_max
 	player = pl
+	_color = color
 	_rng.seed = hash(id) + 17
 	_visual = Visual.new()
 	add_child(_visual)
@@ -205,15 +213,17 @@ func _shoot() -> void:
 		hits += 1
 		player.take_damage(DAMAGE, int(bot_id) if bot_id.is_valid_int() else -1, global_position)
 	elif not hit.is_empty():
-		blocked_by = str(hit.get("collider").name) if hit.get("collider") != null else "?"
+		var col = hit.get("collider")
+		blocked_by = str(col.name) if col != null else "?"
+		if col != null and col.has_method("break_hit"):
+			col.break_hit(DAMAGE, end)
+	if not hit.is_empty():
+		Vfx.impact(_tracer_root, end, hit.get("normal", Vector3.UP), hit.get("collider") == player, _color)
 	Tracer.spawn(_tracer_root, gun.muzzle_position(), end, Color(1.0, 0.45, 0.35))
 	gun.kick()
 	Sfx.at("rifle", gun.muzzle_position(), 0.0, 7.0, 140.0, 0.06)
 	if hit.get("collider") != player and not hit.is_empty():
 		Sfx.at("impact", end, -6.0, 2.5, 40.0)
-
-
-var _step_dist := 0.0
 
 
 func take_damage(amount: float, _source_id: int, _from: Vector3) -> float:
@@ -226,6 +236,7 @@ func take_damage(amount: float, _source_id: int, _from: Vector3) -> float:
 		alive = false
 		collision_layer = 0
 		gun.visible = false
+		Vfx.elim(_tracer_root, global_position + Vector3(0, 1.0, 0), _color)
 	return dealt
 
 

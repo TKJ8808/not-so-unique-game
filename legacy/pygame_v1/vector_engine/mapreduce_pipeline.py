@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-ad0ada1d460ea1f7e980
 import concurrent.futures
 import numpy as np
 from typing import Callable, Any, List

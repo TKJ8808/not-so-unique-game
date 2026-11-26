@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-79e747ea5266d0ef3b8f
 """Smoke test of the main menu without a person at the keyboard.
 
 Draws every menu screen to a PNG, tests an AI from the menu (the same Test button a player

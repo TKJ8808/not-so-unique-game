@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-dd2a3fb01e810dbfaf79
 """Play a simulated match against the live brain server (protocol v1).
 
     python -m tools.mock_client --agent RUSHER                 # role "sim" (key from data/client_api_key)

@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-580340fe5b0e65305604
 """Serve the local GGUF model through a minimal OpenAI-compatible endpoint.
 
     python -m tools.openai_compat_local --port 8020 [--model models\\qwen2.5-1.5b-instruct-q4_k_m.gguf]

@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-ce984bba262aab513ea7
 extends SceneTree
 ## Renders every pickup (med kit, ammo, shield, speed, triple shot) in a row next to a soldier for
 ## scale, and saves a screenshot.

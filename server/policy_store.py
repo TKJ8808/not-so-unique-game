@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-4898567ae366d8af4ab1
 """Shared live policy: versioned snapshots, freeze, rollback and influence caps."""
 from __future__ import annotations
 

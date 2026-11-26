@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-8c1dcf213f810620f11c
 """Greedy pairwise covering-array generator (AETG-style), no external dependencies.
 
 Every level of every factor appears together with every level of every other

@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-fb2dcd64f000a76111ac
 """The model catalog (client/model_catalog.py) and its endpoints, with a fake Hugging Face."""
 import hashlib
 import os
@@ -109,6 +111,30 @@ def test_fit_by_memory():
     assert mc.fit(e, {"ram_gb": 16, "gpu": "G", "vram_gb": 8})[0] == "gpu"
     assert mc.fit(e, {"ram_gb": 16, "gpu": "G", "vram_gb": 4})[0] == "cpu"
     assert mc.fit(e, {"ram_gb": 4, "gpu": "", "vram_gb": 0})[0] == "no"
+
+
+def test_universal_hardware_helpers_and_profile_roundtrip(tmp_path, monkeypatch):
+    assert 2 <= mc.optimal_threads(4) <= 4
+    assert 4 <= mc.optimal_threads(24) <= 12
+    assert mc.calc_gpu_layers(int(4e9), {"gpu": "RTX 4060", "vram_gb": 8.0, "backend": "cuda"}) == -1
+    assert mc.calc_gpu_layers(int(4e9), {"gpu": "Radeon 8060S", "vram_gb": 16.0, "backend": "vulkan"}) == -1
+    part = mc.calc_gpu_layers(int(4e9), {"gpu": "Arc", "vram_gb": 2.0, "backend": "vulkan"})
+    assert 0 < part < 32
+    assert mc.calc_gpu_layers(int(4e9), {"gpu": "", "vram_gb": 0.0, "backend": "cpu"}) == 0
+
+    amd_sys = {"ram_gb": 24, "gpu": "AMD Radeon 8060S", "vram_gb": 16.0, "backend": "vulkan", "cores": 24}
+    mac_sys = {"ram_gb": 16, "gpu": "Apple M3", "vram_gb": 12.0, "backend": "metal", "cores": 8}
+    assert mc.fit({"size": int(4.4e9)}, amd_sys)[0] == "gpu"
+    assert mc.fit({"size": int(4.4e9)}, mac_sys)[0] == "gpu"
+
+    cfg = mc.recommend_config(amd_sys)
+    assert cfg["n_gpu_layers"] == -1 and cfg["max_local_fighters"] >= 2
+    prof_path = tmp_path / "hardware_profile.json"
+    monkeypatch.setattr(mc, "PROFILE_PATH", str(prof_path))
+    cfg["signature"] = mc.hardware_signature(amd_sys)
+    mc.save_hardware_profile(cfg)
+    loaded = mc.load_hardware_profile()
+    assert loaded and loaded["signature"] == cfg["signature"] and loaded["n_threads"] == cfg["n_threads"]
 
 
 def test_catalog_endpoints(cat, monkeypatch, tmp_path):

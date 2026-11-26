@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-9f07c549e70207308d68
 """Shared UI pieces: bundled fonts, readable labels, and small widgets for menus and HUDs.
 
 Fonts are DejaVu Sans / Sans Mono (client/assets/fonts, licence in LICENSE_DEJAVU), loaded from

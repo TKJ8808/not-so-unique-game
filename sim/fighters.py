@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-d8892e87cd6e715f2651
 """Arena deathmatch between fighters that all have the player's body (same speed, weapons, health).
 
 Each fighter is driven by a controller that returns a PlayerInput every step: a human (keyboard

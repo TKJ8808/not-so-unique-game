@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-18ab7e1d347af68f6e30
 import operator
 from typing import Callable, Any, Generator, Dict, Tuple
 

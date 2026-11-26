@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-d0e32e8fc9b26ec45fe2
 extends SceneTree
 ## Checks character_visual.gd with the generated test character: the model loads, the animation
 ## from the separate file is added, and movement picks it (run; walk falls back to run).

@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-b5e8b045b2b5dc7d42a4
 """Match, session and career runners connecting GameSim, agents and MatchBrain."""
 from __future__ import annotations
 

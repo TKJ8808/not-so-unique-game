@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-683128fe26a1d6dda3b9
 """Per-match session: protocol messages in, plan/orders out. Independent of FastAPI.
 
 The hub holds everything shared between sessions (policy, storage, LLM scheduler,
@@ -104,6 +106,7 @@ class Hub:
             except (ValueError, TypeError):
                 pass
         self.session_states: "OrderedDict[str, SessionState]" = OrderedDict()
+        self.session_lessons: dict[str, list[str]] = {}
         self.sessions: dict = {}
         self.suspended: dict = {}
         self.loop = None
@@ -487,7 +490,8 @@ class MatchSession:
                             propensity=b.prop, ucb=b.ucb, view=view, template=tmpl,
                             doctrine=matching_doctrine(self.hub.rules, game_state),
                             history=self.hub.history.query(b.x), recent_lines=list(self.recent_broadcasts),
-                            tone=TONES[(b.window_idx + len(self.recent_broadcasts)) % len(TONES)])
+                            tone=TONES[(b.window_idx + len(self.recent_broadcasts)) % len(TONES)],
+                            coach_lessons=list(self.hub.session_lessons.get(self.anon_id, ())))
         self.hub.scheduler.submit(LLMRequest(self.match_id, b.window_idx, self._roster_key(), ctx,
                                              engine=self.engine))
 
@@ -534,6 +538,23 @@ class MatchSession:
         self.hub.counters["matches_ended"] += 1
         n_windows = len(self.brain.records)
         used = sum(1 for r in self.brain.records if r.get("used_for_update"))
+        recs = list(self.brain.records)
+        eng = self.engine or (self.hub.scheduler.engine if self.hub.scheduler else None)
+        if outcome != "abort" and self.llm_ok and eng is not None and recs:
+            import threading
+            facts = {
+                "outcome": outcome,
+                "duration_s": round(max(t_end, self.last_t), 1),
+                "windows": n_windows,
+                "last_plan": recs[-1].get("plan", ""),
+                "avg_reward": round(sum(float(r.get("reward", 0.0)) for r in recs) / len(recs), 2),
+                "prior_lessons": "; ".join(self.hub.session_lessons.get(self.anon_id, ()))[:180],
+            }
+            threading.Thread(
+                target=_run_post_match_coach,
+                args=(self.hub, self.anon_id, eng, facts, getattr(self, "push", None)),
+                daemon=True,
+            ).start()
         mid = self.match_id
         self.brain = None
         self.match_id = None
@@ -555,3 +576,31 @@ class MatchSession:
                 client.close()
             except Exception:  # noqa: BLE001 - closing an HTTP client must never break shutdown
                 pass
+
+
+def _run_post_match_coach(hub: Hub, anon_id: str | None, eng, facts: dict, push) -> None:
+    """Ask the Commander LLM for one short lesson after match end and carry it into the session."""
+    from brain.llm.commander import coach_prompt, parse_coach_lesson
+    sys_p, usr_p, schema = coach_prompt(facts)
+    eng_lock = getattr(eng, "_lock", None)
+    try:
+        if eng_lock is not None:
+            with eng_lock:
+                raw = eng.chat(sys_p, usr_p, schema)
+        else:
+            raw = eng.chat(sys_p, usr_p, schema)
+    except Exception:  # noqa: BLE001 - post-round coaching must never break teardown
+        return
+    lesson = parse_coach_lesson(raw)
+    if not lesson:
+        return
+    lessons = hub.session_lessons.setdefault(anon_id, [])
+    if not lessons or lessons[-1] != lesson:
+        lessons.append(lesson)
+        if len(lessons) > 3:
+            del lessons[:-3]
+    if push is not None:
+        try:
+            push([{"type": "coach_note", "lesson": lesson, "outcome": facts.get("outcome", "")}])
+        except Exception:  # noqa: BLE001 - socket may already be closed
+            pass

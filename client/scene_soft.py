@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-08261a851e7c40b92a49
 """Software 3D renderer: plain pygame drawing, no OpenGL.
 
 Used where OpenGL is not available, in particular the browser build (pygbag runs pygame-ce on a

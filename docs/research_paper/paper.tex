@@ -1,0 +1,485 @@
+% Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+% Original work of Tarun Kumar Jain. Signature: EM3-6303e15bfcfa5f2d3d30
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage{cite}
+\usepackage{amsmath}
+\usepackage{fontspec}
+\setmainfont{texgyretermes}[Extension=.otf, UprightFont=*-regular, BoldFont=*-bold, ItalicFont=*-italic,
+  BoldItalicFont=*-bolditalic]                      % Times, as IEEE requires
+\setmonofont{Inconsolatazi4}[Extension=.otf, UprightFont=*-Regular, BoldFont=*-Bold, Scale=0.9]
+\usepackage{unicode-math}
+\setmathfont{texgyretermes-math.otf}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+\graphicspath{{figures/}}
+\newcommand{\pplus}{\phantom{+}}
+
+\begin{document}
+\bstctlcite{IEEEexample:BSTcontrol}
+
+\title{Counter-Plan Bandits and Key-Streaming Language Models for Adaptive Opponents in a Real-Time 3D Shooter}
+
+\author{
+\IEEEauthorblockN{Nirmit Srivastava}
+\IEEEauthorblockA{\textit{[School / Department]}\\ \textit{[University Name]}\\ {[City], India}\\ {[e-mail]}}
+\and
+\IEEEauthorblockN{Tarun Kumar Jain}
+\IEEEauthorblockA{\textit{[School / Department]}\\ \textit{[University Name]}\\ {[City], India}\\ {[e-mail]}}
+\and
+\IEEEauthorblockN{Paramjeet Singh}
+\IEEEauthorblockA{\textit{[School / Department]}\\ \textit{[University Name]}\\ {[City], India}\\ {[e-mail]}}
+\and
+\IEEEauthorblockN{Aditya Pulyala}
+\IEEEauthorblockA{\textit{[School / Department]}\\ \textit{[University Name]}\\ {[City], India}\\ {[e-mail]}}
+}
+
+\maketitle
+
+\begin{abstract}
+Shooter opponents are normally scripted, so every player meets the same tactics. Language models could
+play more flexibly, but they are slow for real-time combat. We study both problems in Elder Mind, a 3D
+arena shooter built for this work. A squad commander uses a disjoint LinUCB bandit to choose one of
+eight hand-written counter plans every 20~s, from a 29-dimensional summary of how the player behaves and
+how the battle stands. It is rewarded when the player's share of the hit-point race stays between 0.40
+and 0.50. A small local language model then writes one order per bot under a grammar derived from the
+current roster. Separately, a language model controls a single fighter with the human's body by
+streaming key presses. In 8,112 simulated careers (226,080 matches) against six scripted player types,
+the plan that the designer intended for each type was never the best one. The learned policy raised an
+engagement-weighted closeness score over the designer's table by 0.052--0.088 (Holm-adjusted
+$p<0.001$), but it did not reliably beat a uniformly random choice of plan. The roster grammar made
+60 of 60 commander answers executable, up from 33 with a generic JSON grammar. A 1.5-billion-parameter
+model emitted its first key after a median 0.10~s. Giving each fighter its own inference engine cut the
+95th-percentile first-key time for four fighters from 2.53~s to 0.14~s. Under a budget of 14 requests
+per minute, a hybrid strategy for the gaps between answers lowered idle time from 52\% to 29\%, without
+improving aim. All player results are from simulated players.
+\end{abstract}
+
+\begin{IEEEkeywords}
+game AI, contextual bandits, LinUCB, dynamic difficulty adjustment, large language models, constrained
+decoding, real-time agents, latency
+\end{IEEEkeywords}
+
+% ======================================================================
+\section{Introduction}
+
+Squads in most action games follow behaviour trees or planners that designers write and tune by
+hand~\cite{isla2005,orkin2006}. The result is readable and reliable, but a player who works out the
+script has beaten the opponent for good. Dynamic difficulty adjustment (DDA) keeps a player between
+boredom and frustration by changing the challenge during play~\cite{hunicke2005,csik1990}. Shipped
+examples mostly adjust pacing, such as when and how many enemies arrive~\cite{booth2009}. They do not
+change \emph{which tactic} a particular player faces.
+
+Large language models (LLMs) suggest a different kind of opponent, one that reads the situation and
+decides without a rule for every case~\cite{yao2023,wang2023}. In a shooter, though, a decision that
+arrives a second late is worthless. A model that is wrong or slow must not leave a bot frozen, and a
+model that is never in control should not be credited with the play.
+
+We ask two questions on a single consumer laptop (RTX~4060, 8~GB):
+\begin{enumerate}
+\item Can a small, inspectable learner find which counter tactic suits which kind of player better than
+the designer's own intuition, while an LLM handles only the wording of the orders?
+\item Can an LLM press the keys of a fighter itself, and how much of the match does the model actually
+drive once latency and provider rate limits are taken into account?
+\end{enumerate}
+
+Our contributions are:
+\begin{itemize}
+\item a formulation of squad adaptation as a contextual bandit over designer-written counter plans. It
+uses a closeness-band reward on the hit-point race and an evaluation metric that cannot be gamed by
+avoiding the fight;
+\item a paired simulation study of 8,112 careers. It shows that the designer's counter table was wrong
+for all six player types, that learning beats it, and where learning stops helping;
+\item evidence that a grammar generated from the live roster turns a 1.5B model into a reliable order
+writer;
+\item a measurement of LLM key-streaming fighters that separates time driven by the model from time
+covered by fallbacks. It also quantifies two serving effects (engine contention and rate limits) and
+five strategies for the gaps between answers.
+\end{itemize}
+
+% ======================================================================
+\section{Related Work}
+
+\textbf{Game AI and adaptation.} Behaviour trees~\cite{isla2005} and goal-oriented
+planning~\cite{orkin2006} remain the standard for combat AI; Yannakakis and Togelius survey learning
+approaches~\cite{yannakakis2018}. Hunicke argued that adjustment should be invisible to the
+player~\cite{hunicke2005}. The \emph{Left~4~Dead} director varies pressure from estimated survivor
+stress~\cite{booth2009}. We keep enemy damage and health fixed during a match and adapt only the tactic.
+
+\textbf{Bandits.} UCB1 balances exploration and exploitation with logarithmic regret~\cite{auer2002}.
+LinUCB makes each arm's expected reward linear in a context vector~\cite{li2010}, with regret analysed
+in~\cite{chu2011}, and weighting recent observations handles drift~\cite{russac2019}. Logging the
+probability of each chosen action allows off-policy estimates with inverse-propensity scoring and its
+self-normalised variant~\cite{swaminathan2015}.
+
+\textbf{LLM agents.} ReAct alternates reasoning and acting~\cite{yao2023}, Reflexion keeps verbal
+lessons between attempts~\cite{shinn2023}, Voyager grows a skill library in Minecraft~\cite{wang2023},
+and generative agents simulate believable characters~\cite{park2023}. In robotics, SayCan and Code as
+Policies tie language to executable skills~\cite{ahn2022,liang2023}. Recent keyboard-and-mouse agents
+such as Lumine and Game-TARS play in real time but rely on large vision-language models trained at
+scale~\cite{lumine2025,gametars2025}. Our fighter is a 0.5--3B text model on a laptop.
+
+\textbf{Latency.} Networked games mask delay through client prediction and lag
+compensation~\cite{bernier2001}. Speculative actions let a fast model guess the next step and keep it
+only if the slow model agrees~\cite{specact2025}. That is safe when wrong guesses can be undone, which
+is not true of a shot in a shooter. Constrained decoding with GBNF grammars~\cite{llamacpp} and prompt
+caching~\cite{geminicache} reduce invalid output and repeated work.
+
+% ======================================================================
+\section{System}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{fig_overview.pdf}
+\caption{The two AI roles in Elder Mind. (a) The commander chooses a counter plan from the player's
+behaviour and the state of the battle, and a grammar-constrained LLM writes the orders inside that plan.
+(b) An LLM fighter receives a text description of its situation and answers with key presses; a gap
+strategy decides what the fighter does while it waits for the next answer.}
+\label{fig:overview}
+\end{figure*}
+
+Elder Mind runs in the Godot~4.7 engine, with two maps, a ten-level squad campaign and fighter modes
+(duel, free-for-all, teams and AI-versus-AI). A FastAPI service~\cite{fastapi} on the same PC hosts the
+learner and calls the models. Local inference uses llama.cpp~\cite{llamacpp} with Qwen2.5
+models~\cite{qwen2024} in 4-bit GGUF form; cloud models can be used with a player's own key.
+Fig.~\ref{fig:overview} shows the two AI roles.
+
+% ======================================================================
+\section{Commander: Learning Which Counter Plan to Use}
+
+\subsection{Context}
+Every 20-second window, the game streams input and combat events. From them the service computes 22
+behaviour features in five groups: movement, aim and fire, input rhythm, engagement and resource use.
+Each feature is standardised with simulator statistics, clipped to $\pm3$ and smoothed across windows
+by an exponential moving average ($\alpha=0.5$). Six battle values follow: bots alive, mean bot health,
+player health, time elapsed, campaign level and a running advantage. A constant then completes
+$\mathbf{x}\in\mathbb{R}^{29}$. A separate nearest-prototype classifier names one of six player
+archetypes for explanations and for the LLM prompt. It is not an input to the policy.
+
+\subsection{Policy}
+Each of the $K=8$ plans fixes a formation, an aim-noise level and a fire-rate multiplier. The designer
+also named an intended target archetype for six of them. Arm $a$ keeps a matrix $A_a$ and a vector
+$\mathbf{b}_a$:
+\begin{equation}
+A_a=\lambda I,\quad \mathbf{b}_a=\lambda\symbfit{\theta}^{0}_a,\quad
+u_a(\mathbf{x})=\hat{\symbfit{\theta}}_a^{\top}\mathbf{x}
++\alpha\sqrt{\mathbf{x}^{\top}A_a^{-1}\mathbf{x}},
+\label{eq:ucb}
+\end{equation}
+where $\hat{\symbfit{\theta}}_a=A_a^{-1}\mathbf{b}_a$. The prior $\symbfit{\theta}^{0}_a$ encodes
+the designer's mapping: a bias of 0.5, plus $0.3\,\mathbf{p}/\lVert\mathbf{p}\rVert^2$ toward the
+prototype $\mathbf{p}$ of the plan's intended archetype. Rather than taking the arg-max, the plan is
+sampled from $\pi(a\mid\mathbf{x})\propto\exp(u_a/\tau)$. The probability of the chosen plan is stored
+with the window, so other policies can later be evaluated offline. After each window, every arm is
+discounted, $A\leftarrow\gamma A+(1-\gamma)\lambda I$ and $\mathbf{b}\leftarrow\gamma\mathbf{b}$, and
+the chosen arm is updated with $\mathbf{x}\mathbf{x}^{\top}$ and $r\mathbf{x}$. The defaults are
+$\alpha=0.5$, $\lambda=1$, $\gamma=0.995$ and $\tau=0.1$. Because $\mathbf{b}$ decays toward zero, the
+prior acts as a warm start that fades. It is not a permanent bias.
+
+\subsection{Reward and evaluation metric}
+Let $p$ be the fraction of the squad's total health that the player removed in a window, and $q$ the
+fraction of the player's health that the squad removed. The advantage is $a=p/(p+q)$, set to 0.5 when
+nothing happened. The reward is
+\begin{equation}
+\begin{aligned}
+r(a)&=\max\bigl(0,\,1-d(a)/0.4\bigr),\\
+d(a)&=\max(0,\,0.40-a,\,a-0.50),
+\end{aligned}
+\label{eq:reward}
+\end{equation}
+which equals 1 when the player is slightly behind and falls to 0 for a one-sided fight. Windows without
+combat score 0.5. Experiments use \emph{match flow} as the primary metric: $\min(1,V/0.5)$ times $r$
+evaluated on the whole match, where $V=p+q$ is the combat volume. The engagement factor matters,
+because two earlier definitions were exploited in the simulator. A damage-share advantage scored an
+even fight near 0.75, since the squad's pooled health is about four times the player's. When idle
+windows paid 0.5, simply keeping away from the player became the highest-scoring fixed plan.
+
+\subsection{Orders from a constrained LLM}
+The bandit decides the plan, and the LLM only fills it in. For each request the service builds a JSON
+schema in which \texttt{prefixItems} lists every living bot, \texttt{const} fixes each bot's
+identifier, and an enumeration restricts the action to those allowed for the bot's role. llama.cpp
+compiles the schema into a grammar, so the model cannot address a bot that does not exist or order an
+action outside its role. A validator re-checks the answer and allows one repair. The scheduler keeps
+only the newest request per match, and it discards answers older than 8~s. Template orders keep the
+bots moving until an LLM answer arrives.
+
+% ======================================================================
+\section{LLM Fighters: Pressing the Keys}
+
+\subsection{Interface}
+The fighter's model receives a short situation text. The text lists visible or remembered enemies,
+health, ammunition and cover, and gives an aim hint as the turn keys that would face the nearest enemy.
+The hint leads a moving target by the expected answer delay, $\min(0.8\,\mathrm{s},\,\bar
+t_{\mathrm{first}}+0.15\,\mathrm{s})$, where $\bar t_{\mathrm{first}}$ is the running mean time to the
+first key. A GBNF grammar limits the answer to at most six presses (for example \texttt{R R M S S Q+S}),
+within 20 output tokens. A streaming parser presses each key as soon as its letter arrives, and the
+next request goes out before the queued keys run out. A fixed prompt prefix with 12 worked examples
+stays in the model's key-value cache, so each request mostly processes the new situation.
+
+\subsection{Covering the gaps}
+When the queue empties, something must decide what the fighter does. We compare five \emph{gap
+strategies}: S1 stands still; S2 continues the model's own last movement for up to 1~s while there is
+room (\emph{glide}); S3 replays a cached full answer for the same coarse situation signature; S4 plays
+only the first action of the nearest cached situations; S5 is a hybrid. S5 glides like S2. After
+0.4~s without keys it may instead play a cached first action, but only for situation types whose cached
+answers have been agreeing with the live model. After 1~s it stands still. Agreement is measured by a \emph{shadow check}: before each
+live answer is used, the cache's prediction for the same situation is recorded and compared with it.
+Type $s$ is trusted when its agreement rate, shrunk toward the global rate $\bar g$,
+\begin{equation}
+\rho_s=\frac{a_s+k\,\bar g}{n_s+k},\qquad k=4,
+\label{eq:trust}
+\end{equation}
+is at least 0.5, where $a_s$ of $n_s$ checks agreed. S5 also spends its request budget first on events:
+an enemy appearing, damage taken or a respawn. All strategies except the original game's (which hands
+control to a scripted playbook after 0.3~s) use the same perception limits for fairness: a 120-degree
+view cone, no shot within 0.22~s of an enemy appearing, and Gaussian aim-hint noise of
+$1.5^\circ+0.04\,\omega$, where $\omega$ is the target's angular speed.
+
+\subsection{Serving}
+One loaded model per profile, shared by every fighter behind a lock, is the simplest design. We also
+test one engine per fighter. That costs more GPU memory (a 4-bit 1.5B model needs about 2~GB), but
+fighters never wait for one another.
+
+% ======================================================================
+\section{Experimental Setup}
+
+\textbf{Simulator.} A headless 20~Hz simulator reuses the game's arena, physics and weapons. Six
+scripted player types (rusher, camper, flanker, long-range, panicker, methodical) play at a skill drawn
+uniformly from $[0.2,0.9]$. A \emph{career} is one persistent policy facing 10 players for three levels
+each (30 matches; 15 in the first sweep). Careers are the unit of analysis. The study had five stages.
+\begin{enumerate}
+\item A sweep of every fixed plan against every type and skill band.
+\item Screening of 11 factors with a pairwise covering array~\cite{cohen1997}: 29 configurations cover
+every pair of factor levels, where a full factorial design would need 314,928.
+\item A full grid of the strongest factors.
+\item Two rounds of successive halving.
+\item A confirmation stage with 100 careers per cell on fresh seeds.
+\end{enumerate}
+In total there were 8,112 careers, 226,080 matches and 1.62 million decision windows. Comparisons share
+seeds within a stage. They are reported as paired differences with bootstrap 95\%
+intervals~\cite{efron1993}, and the primary tests are Holm-corrected~\cite{holm1979}.
+
+\textbf{Baselines.} The baselines are the designer's table applied to the predicted archetype, a
+uniformly random plan, the non-contextual controller of the game's first version (\emph{legacy}), and
+an oracle that knows each simulated player's true type and skill.
+
+\textbf{LLM benchmarks.} For the commander, 60 states were taken from simulated matches and answered
+by Qwen2.5-1.5B (Q4\_K\_M) in three output modes. A load test ran six clients against one service. For
+fighters, four prompt formats were tested with three models.
+
+\textbf{Real-time runs.} Fighters played duels in the Python arena against the scripted playbook,
+which stood in for a human. Every simulation step was attributed to its source: live keys, cache,
+glide, idle or playbook. Run~A played 64 matches: four strategies (the original game, S1, S2 and S3)
+$\times$ four models (Qwen2.5 0.5B, 1.5B and 3B, and Gemini~3.1 Flash-Lite on a free key) $\times$
+four seeds. Run~B held Qwen2.5-3B to 14 requests per minute to imitate a rate-limited cloud key, and
+played S1 to S5 for 150~s with three seeds each. Arms were ranked by \emph{soft voting}: for each
+metric, seeds were resampled 4,000 times, the probability that each arm was best was recorded, and
+these probabilities were averaged. A separate benchmark measured first-key latency with one, two and
+four fighters, on a shared engine and on one engine per fighter.
+
+% ======================================================================
+\section{Results}
+
+\subsection{The designer's table was wrong}
+
+\begin{table}[t]
+\caption{Designer's intended counter versus the best fixed plan measured over all skill bands}
+\label{tab:designer}
+\centering\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Player type & Designer's plan & Measured best plan \\
+\midrule
+Rusher & Ambush choke & Zone denial \\
+Camper & Pincer push & Suppress and advance \\
+Flanker & Bait and punish & Zone denial \\
+Long-range & Suppress and advance & Zone denial \\
+Panicker & Pressure relief & Suppress and advance \\
+Methodical & Collapse rush & Pincer push \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+In the fixed sweep, the designer's intended plan was the measured best for none of the six player
+types (Table~\ref{tab:designer}). Screening showed that how the bots move mattered more than how the
+plan is chosen. Main-effect match flow was 0.736 with breadth-first path following, 0.672 with A*
+search~\cite{hart1968} and 0.626 with straight-line movement. Among plan-selection policies, the
+no-prior LinUCB variant reached 0.714 and the designer's table 0.612.
+
+\begin{table}[t]
+\caption{Confirmation stage: paired difference in match flow of the default LinUCB policy (100 careers
+per cell; 95\% bootstrap intervals; Holm-adjusted $p$)}
+\label{tab:confirm}
+\centering\footnotesize
+\setlength{\tabcolsep}{3pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Comparison & A*, 20 s & BFS, 10 s & BFS, 20 s \\
+\midrule
+vs designer & $+0.088$ [0.074, 0.102]$^{*}$ & $+0.070$ [0.055, 0.084]$^{*}$ & $+0.052$ [0.039, 0.064]$^{*}$ \\
+vs random   & $+0.027^{*}$ & $+0.015$ (n.s.) & $+0.011$ (n.s.) \\
+vs legacy   & $+0.026^{*}$ & $+0.014$ (n.s.) & $+0.019$ ($p=0.026$) \\
+vs oracle   & $-0.053$ [$-0.065$, $-0.038$] & $-0.004$ [$-0.016$, 0.008] & $-0.014$ [$-0.026$, $-0.002$] \\
+\bottomrule
+\multicolumn{4}{@{}l}{\scriptsize $^{*}$\,$p<0.001$. Environments differ in bot movement and decision window.}
+\end{tabular}}
+\end{table}
+
+In confirmation (Table~\ref{tab:confirm}) the learned policy beat the designer's table in every
+environment. A separately tuned configuration also won ($+0.064$ [0.053, 0.075]). Against random plan
+choice, however, the default policy won only in the A* environment. All policies stayed at or below
+the oracle. Within a career, match flow hardly rose from the first simulated player to the last. Plan choice
+stayed close to uniform as well: the normalised entropy of the learned policies' choices was
+0.98--1.00, whereas the oracle's was 0.77. Most of the gain therefore comes from the
+plan menu and the warm start, not from rapid per-player learning. Off-policy estimates over 17,285
+windows logged by the random policy agreed with this ordering: IPS 0.403 for the pre-trained LinUCB,
+0.386 for random and 0.354 for the designer's table. Archetype labels were 87--99.7\% accurate on the
+scripted players. These numbers are optimistic, because scripted types differ by construction.
+
+\subsection{Constrained orders}
+
+\begin{table}[t]
+\caption{Commander LLM on 60 game states (Qwen2.5-1.5B, Q4, RTX~4060 laptop GPU)}
+\label{tab:orders}
+\centering\footnotesize
+\begin{tabular}{@{}lcc@{}}
+\toprule
+Output mode & Executable & Median / p95 latency \\
+\midrule
+Free text & 29/60 & --- \\
+Generic JSON grammar & 33/60 & --- \\
+Roster grammar (per request) & \textbf{60/60} & 2.96 s / 4.47 s \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Restricting the grammar to the live roster made every answer executable (Table~\ref{tab:orders}). The
+model then ran at 21 tokens/s, compared with 92 tokens/s for free text. The constrained orders agreed
+with the template order 62\% of the time. In the load test, six simultaneous clients received 76 of
+76 valid order sets (median 2.0~s, p95 4.1~s) with no errors. Both latencies fit inside the 8~s
+staleness limit.
+
+\subsection{Key-streaming fighters}
+
+Locally, Qwen2.5-1.5B produced valid key sequences for 60 of 60 situations, with the first key after a
+median of 0.10~s and the whole answer after 0.30~s. Gemini~3.1 Flash-Lite took 1.24~s to its first
+key. Shorter, packed prompt formats did not help: they doubled the local time to the first key. Small
+models aimed poorly, following the aim hint in only 8--13 of 30 cases. In an earlier tactic-level mode
+(one of seven tactics every 2.5~s), the 1.5B model took 12 of 32 duels from the scripted playbook,
+which is not significantly different from chance ($p=0.22$).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig_engines.pdf}
+\caption{First-key latency with several fighters on one GPU (Qwen2.5-1.5B). Sharing one engine makes
+fighters queue; one engine per fighter removes the queue.}
+\label{fig:engines}
+\end{figure}
+
+Engine contention was the largest single latency effect we measured (Fig.~\ref{fig:engines}). With
+four fighters on one shared engine, the 95th-percentile first-key time was 2.53~s. With one engine
+each, it was 0.14~s.
+
+In run~A, local models drove their fighter 97--99\% of the time in every strategy, with first keys
+after 0.10--0.15~s. With Gemini on a free key the picture reversed. In the original game the scripted
+fallback drove 92\% of the time, and without the fallback the fighter stood idle 60--86\% of the time.
+Answer caches were less useful than expected. 41,748 simulated situations collapsed into only 875
+signatures, so coverage was easy. But two situations with the same signature received the same full
+answer only 25--29\% of the time, and the same first action 42--71\% of the time.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig_gap_strategies.pdf}
+\caption{Who drove the fighter under a limit of 14 requests per minute (run~B, Qwen2.5-3B, means over
+three 150~s matches per strategy).}
+\label{fig:gaps}
+\end{figure}
+
+\begin{table}[t]
+\caption{Gap strategies under 14 requests/min (run~B, means over 3 seeds)}
+\label{tab:gaps}
+\centering\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+Strategy & Live & Idle & Active & Kills$-$deaths & Soft vote \\
+\midrule
+S1 stand still & 22\% & 78\% & 22\% & $-12.0$ & 24.2\% \\
+S2 glide & 17\% & 59\% & 41\% & $-11.0$ & 11.6\% \\
+S3 signature cache & 19\% & 57\% & 43\% & $-13.7$ & 2.8\% \\
+S4 kNN first action & 20\% & 52\% & 48\% & $-12.7$ & 2.5\% \\
+S5 hybrid & \textbf{23\%} & \textbf{29\%} & \textbf{71\%} & $-16.0$ & \textbf{58.9\%} \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+Under the rate limit, the hybrid S5 left the fighter idle 29\% of the time, against 52\% for the best
+single strategy (Fig.~\ref{fig:gaps}, Table~\ref{tab:gaps}). It also gave the live model the largest
+share of control. Its requests targeted fresh situations: events, not timers, caused 103 of the 111. The
+cache's predictions matched the live answer in 65\% of shadow checks, and the set of trusted
+situation types widened from 8 to 41 during the three matches instead of locking the cache out. Activity did not translate into combat skill, however. S5's hit rate was 0\%, and its
+kills-minus-deaths was the worst of the five strategies.
+
+% ======================================================================
+\section{Discussion and Limitations}
+
+\textbf{What the results support.} In simulation, learning which designer-written plan to use beat the
+designer's own mapping by a clear margin. Generating the decoding grammar from the live game state is a
+cheap way to make a small model's output always executable. For LLM fighters on local hardware,
+latency is no longer the binding problem, provided each fighter has its own engine. Under rate limits
+the binding problem becomes time without any keys, and combining the fallbacks covers it better than
+any single one does.
+
+\textbf{What they do not support.} The bandit did not reliably beat random plan choice and learned
+little within one career. Being active is not the same as playing well: small models press keys quickly
+and badly. We make no claim about enjoyment, because no human played.
+
+\textbf{Threats to validity.}
+\begin{itemize}
+\item Every learning result comes from scripted players, which differ more than people would. A human
+study is waiting for approval from the university's ethics committee.
+\item The real-time runs used only three or four seeds per arm. Soft-vote shares rank the arms but are
+not significance tests.
+\item The latency strategies were measured in the Python arena. The game implements the hybrid but has
+not yet been measured.
+\item All measurements used one laptop and one free cloud tier, which was congested on the measurement
+day.
+\end{itemize}
+
+\textbf{Future work.} The planned next steps are:
+\begin{itemize}
+\item a consented player study of closeness and enjoyment;
+\item fine-tuning the fighter model on game rollouts, for example with group-relative policy
+optimisation~\cite{shao2024}, using only teacher outputs whose terms permit it~\cite{geminiterms};
+\item applying the hybrid's fairness limits to every fighter mode.
+\end{itemize}
+
+% ======================================================================
+\section{Conclusion}
+
+We separated two jobs that are often given to one model. A transparent bandit chose \emph{which}
+counter plan to use and a grammar-constrained LLM wrote \emph{how}. In 226,080 simulated matches this
+beat a designer's table that turned out to be wrong for every player type. For LLM fighters, separate
+engines brought local first-key latency to about 0.1~s even with four fighters, and a hybrid gap
+strategy roughly halved idle time under a cloud-like rate limit. The open problem is now the skill of
+small models and validation with real players, not latency or output validity.
+
+\section*{Acknowledgment}
+The authors thank [guide name], [School / Department], [University Name], for guidance throughout this
+work.
+
+\section*{Use of AI Tools}
+An AI coding assistant (Kiro) was used during software development and proposed one of the compared
+gap strategies (S2). It also helped draft and edit this manuscript. The authors checked every reported
+number against the stored experiment outputs and take full responsibility for the content.
+
+\bibliographystyle{IEEEtran}
+\bibliography{IEEEcontrol,references}
+
+\end{document}

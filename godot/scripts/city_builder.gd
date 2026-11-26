@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-6e451b36a3bea7eacdb5
 extends RefCounted
 ## The city map: a closed downtown block built from code, so every wall is solid, every surface you
 ## see has matching collision, and nothing you can walk into is hollow.
@@ -13,6 +15,7 @@ extends RefCounted
 ## Props (covered cars, barriers, containers, dumpsters, crates, barrels, bins, lamps) are cover, with
 ## simple collision shapes the size of what is drawn.
 
+const Breakable := preload("res://scripts/breakable.gd")
 const HALF := Vector2(40.0, 48.0)          # inner faces of the ring of buildings
 const TEX := "res://assets/city/textures/%s/%s_%s_1k.jpg"
 const MODEL := "res://assets/city/models/%s/%s.gltf"
@@ -45,8 +48,8 @@ const SURF := {
 }
 const LOW_METAL := ["metal"]
 const FACADES := ["concrete", "brick_dark", "brick", "cladding", "plaster", "tile"]
-const NEON := {"cyan": Color(0.0, 0.94, 1.0), "pink": Color(1.0, 0.16, 0.55), "amber": Color(1.0, 0.62, 0.12),
-		"violet": Color(0.62, 0.32, 1.0), "green": Color(0.25, 1.0, 0.55)}
+const NEON := {"cyan": Color(0.0, 0.9, 1.0), "pink": Color(1.0, 0.15, 0.38), "amber": Color(1.0, 0.72, 0.11),
+		"violet": Color(0.55, 0.34, 1.0), "green": Color(0.2, 0.92, 0.55)}
 const SIGNS := ["NEURAL", "SYNTH", "RAMEN", "24/7", "DATA", "NOODLE", "BAR", "HOTEL", "ARCADE", "CLINIC",
 		"VOID", "ECHO", "PULSE", "KERNEL", "NODE 7", "LINK", "CHROME", "REBOOT", "PHARMA", "OPTIC"]
 const BILLBOARDS := ["ELDER MIND", "OBEY THE ALGORITHM", "HUMANS: OPTIONAL", "THINK LESS", "SYNTH//LIFE",
@@ -576,7 +579,7 @@ func _solid(pos: Vector3, size: Vector3, yaw: float, cover := true) -> void:
 		world._cover_around(Vector3(pos.x, 0, pos.z), size, yaw)
 
 
-func _model(name: String, pos: Vector3, facing: Vector3, scale: float, yaw_extra := 0.0) -> Node3D:
+func _model(name: String, pos: Vector3, facing: Vector3, scale: float, yaw_extra := 0.0, parent: Node3D = null) -> Node3D:
 	var path := MODEL % [name, name]
 	if not ResourceLoader.exists(path):
 		return null
@@ -586,7 +589,7 @@ func _model(name: String, pos: Vector3, facing: Vector3, scale: float, yaw_extra
 	m.position = pos
 	m.rotation.y = atan2(facing.x, facing.z) + yaw_extra
 	m.scale = Vector3.ONE * scale
-	root.add_child(m)
+	(parent if parent != null else root).add_child(m)
 	return m
 
 
@@ -635,11 +638,25 @@ func _dumpster(pos: Vector3, yaw: float) -> void:
 
 
 func _crates(pos: Vector3, yaw: float, n: int) -> void:
+	var size := Vector3(0.6, 0.47 * n, 1.2)
+	var b := Breakable.new()
+	b.position = pos + Vector3(0, size.y / 2.0, 0)
+	b.rotation.y = yaw
+	b.setup("crate", size, 45.0 * n, Color(0.62, 0.44, 0.24))
+	root.add_child(b)
 	for k in n:
-		var m := _model("wooden_crate_02", pos + Vector3(0, 0.47 * k + 0.03, 0), _yaw_dir(yaw + rng.randf_range(-0.1, 0.1)), 1.0)
+		var local_pos := Vector3(0, 0.47 * k + 0.03 - size.y / 2.0, 0)
+		var m := _model("wooden_crate_02", local_pos, _yaw_dir(rng.randf_range(-0.1, 0.1)), 1.0, 0.0, b)
 		if m == null:
-			_obox("corrugated", pos + Vector3(0, 0.47 * k, 0), Basis(Vector3.UP, yaw), Vector3(0.53, 0.47, 1.17), Color(0.7, 0.5, 0.3))
-	_solid(pos, Vector3(0.6, 0.47 * n, 1.2), yaw, n >= 2)
+			var mi := MeshInstance3D.new()
+			var bm := BoxMesh.new()
+			bm.size = Vector3(0.53, 0.47, 1.17)
+			mi.mesh = bm
+			mi.position = Vector3(0, 0.47 * k + 0.235 - size.y / 2.0, 0)
+			mi.material_override = _mat("corrugated")
+			b.add_child(mi)
+	if n >= 2:
+		world._cover_around(Vector3(pos.x, 0, pos.z), size, yaw)
 
 
 func _barrels(pos: Vector3) -> void:
@@ -689,7 +706,7 @@ func _light(pos: Vector3, color: Color, energy: float, rng_m: float) -> void:
 	var l := OmniLight3D.new()
 	l.position = pos
 	l.light_color = color
-	l.light_energy = energy
+	l.light_energy = energy * 0.45
 	l.omni_range = rng_m
 	l.omni_attenuation = 1.2
 	l.shadow_enabled = false
@@ -699,11 +716,27 @@ func _light(pos: Vector3, color: Color, energy: float, rng_m: float) -> void:
 	root.add_child(l)
 
 
+func _glass_panel(pos: Vector3, yaw: float, size: Vector3) -> void:
+	var b := Breakable.new()
+	b.position = pos + Vector3(0, size.y / 2.0, 0)
+	b.rotation.y = yaw
+	b.setup("glass", size, 20.0, Color(0.75, 0.94, 1.0))
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = size
+	mi.mesh = bm
+	mi.material_override = _mat("clear_glass")
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	b.add_child(mi)
+	root.add_child(b)
+
+
 func _planter(pos: Vector3) -> void:
 	_box("trim", pos + Vector3(-2.0, 0, -0.8), pos + Vector3(2.0, 0.9, 0.8), Color(0.75, 0.75, 0.75))
 	_box("soil", pos + Vector3(-1.85, 0.9, -0.65), pos + Vector3(1.85, 0.92, 0.65))
 	_box("neon_cyan", pos + Vector3(-2.02, 0.14, 0.8), pos + Vector3(2.02, 0.2, 0.83))
 	_box("neon_cyan", pos + Vector3(-2.02, 0.14, -0.83), pos + Vector3(2.02, 0.2, -0.8))
+	_glass_panel(pos + Vector3(0, 0.92, 0), 0.0, Vector3(3.6, 0.75, 0.04))
 	for k in 3:                                       # dead shrubs
 		var c := pos + Vector3(-1.2 + 1.2 * k, 0.92, rng.randf_range(-0.3, 0.3))
 		_tube("dark", c, c + Vector3(rng.randf_range(-0.3, 0.3), rng.randf_range(0.6, 1.1), rng.randf_range(-0.3, 0.3)), 0.03)
@@ -711,13 +744,14 @@ func _planter(pos: Vector3) -> void:
 
 
 func _kiosk(pos: Vector3, facing: Vector3, text: String, col_name: String) -> void:
-	var basis := Basis(Vector3.UP, atan2(facing.x, facing.z))
+	var yaw := atan2(facing.x, facing.z)
+	var basis := Basis(Vector3.UP, yaw)
 	_obox("corrugated", pos, basis, Vector3(3.0, 2.6, 2.4), Color(0.55, 0.58, 0.6))
 	_obox("trim", pos + Vector3(0, 2.6, 0), basis, Vector3(3.3, 0.14, 2.8), Color.WHITE)
-	_obox("shopglass_box", pos + basis * Vector3(0, 1.0, 1.2), basis, Vector3(2.4, 1.1, 0.04), Color(1.0, 0.8, 0.5, 1.0))
+	_glass_panel(pos + basis * Vector3(0, 1.0, 1.2), yaw, Vector3(2.4, 1.1, 0.04))
 	_obox("dark", pos + basis * Vector3(0, 0.95, 1.45), basis, Vector3(2.6, 0.06, 0.5), Color.WHITE)
 	_sign(pos + basis * Vector3(0, 2.25, 1.24), facing, text, col_name, 2.4)
-	_solid(pos, Vector3(3.0, 2.75, 2.4), basis.get_euler().y)
+	_solid(pos, Vector3(3.0, 2.75, 2.4), yaw)
 
 
 func _monument() -> void:
@@ -1055,7 +1089,6 @@ func _mat(key: String) -> Material:
 				om.normal_scale = 1.0
 			var arm := TEX % [name, name, "arm"]
 			if key in LOW_METAL:
-				# A bare metal map reads as black at night (nothing bright to reflect): treat it as painted steel.
 				var sm := StandardMaterial3D.new()
 				sm.vertex_color_use_as_albedo = true
 				sm.vertex_color_is_srgb = true
@@ -1063,19 +1096,28 @@ func _mat(key: String) -> Material:
 				sm.albedo_texture = om.albedo_texture
 				sm.normal_enabled = om.normal_enabled
 				sm.normal_texture = om.normal_texture
-				sm.metallic = 0.25
-				sm.roughness = 0.55
+				sm.metallic = 0.65
+				sm.roughness = 0.32
 				_mats[key] = sm
 				return sm
 			if ResourceLoader.exists(arm):
 				om.orm_texture = load(arm)
+			if key in ["road", "alley"]:
+				om.roughness = 0.55                         # lets SSR catch crisp street reflections
 		else:
 			om.albedo_color = SURF[key][2]
 		m = om
+	elif key == "clear_glass":
+		var sm := StandardMaterial3D.new()
+		sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		sm.albedo_color = Color(0.75, 0.9, 1.0, 0.3)
+		sm.metallic = 0.65
+		sm.roughness = 0.06
+		m = sm
 	elif key == "glass" or key == "shopglass" or key == "shopglass_box":
 		var sm := ShaderMaterial.new()
 		sm.shader = _glass_shader()
-		sm.set_shader_parameter("strength", 2.0 if key == "glass" else (0.9 if key == "shopglass" else 1.6))
+		sm.set_shader_parameter("strength", 0.7 if key == "glass" else (0.55 if key == "shopglass" else 0.8))
 		sm.set_shader_parameter("framed", key != "shopglass_box")
 		sm.set_shader_parameter("shop", key == "shopglass")
 		m = sm
@@ -1153,10 +1195,10 @@ void fragment() {
 		inside = mix(1.0, 0.35 * shelves, units) * mix(1.0, 0.25, step(0.86, uv.y));
 		inside *= 0.7 + 0.3 * smoothstep(0.0, 0.3, abs(uv.x - 0.5));   // a softer centre so the pane is not a flat sheet of light
 	}
-	ALBEDO = vec3(0.012, 0.016, 0.024);
-	METALLIC = 0.55;
-	ROUGHNESS = 0.07;
-	SPECULAR = 0.8;
+	ALBEDO = vec3(0.05, 0.07, 0.09);
+	METALLIC = 0.78;
+	ROUGHNESS = 0.06;
+	SPECULAR = 1.0;
 	EMISSION = COLOR.rgb * COLOR.a * strength * edge * room * blinds * inside;
 }
 """

@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-69ff25a37ee3236e2d26
 
 from .quantized_index import QuantizedVectorIndex
 from .time_series_search import TimeSeriesSearch

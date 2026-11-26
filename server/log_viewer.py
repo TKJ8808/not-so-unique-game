@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-e8763d4668e8147c3900
 """
 Neural Warfare — Live Log Viewer
 ==================================

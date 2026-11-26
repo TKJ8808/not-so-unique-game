@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-4627279fbad9cd653a80
 """Protocol v1 message models (pydantic). See docs/protocol_v1.md.
 
 All positions on the wire are in the client's own frame (declared in hello).

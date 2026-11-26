@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-cca5e3f8e03591ed46ff
 """MatchBrain: per-match decision loop shared by the simulator and the server.
 
 Every `window_s` seconds it:
@@ -12,6 +14,7 @@ Pure Python + numpy; no asyncio, so it runs in-process in simulator workers.
 from __future__ import annotations
 
 import math
+import time
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -82,6 +85,7 @@ class MatchBrain:
         self.meta = meta or {}
         self.records: list[dict] = []
         self.plan_switches = 0
+        self.spoof_until = 0.0
 
     # ------------------------------------------------------------ lifecycle
     def start_match(self, t: float, level: int, round_duration: float, cover_points: list,
@@ -178,7 +182,8 @@ class MatchBrain:
         # Only the simulator's oracle reference policy may read the true archetype.
         info["archetype_true"] = self.meta.get("archetype_true")
         info["skill_true"] = self.meta.get("skill")
-        arm, prop, probs, ucb = self.policy.select(self.x, info)
+        vec = -self.x if time.monotonic() < self.spoof_until else self.x
+        arm, prop, probs, ucb = self.policy.select(vec, info)
         prev = getattr(self, "plan", None)
         self.arm = arm
         self.plan = PLAN_NAMES[arm]

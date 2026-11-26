@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-8a0cd2c9a06ddc0f7299
 """Capture real protocol v1 messages from a short simulated match (no network).
 
     python -m tools.protocol_examples          # Pygame frame (m, Y up)

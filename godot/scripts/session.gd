@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-02d8e5f3503fb8eed175
 extends Node
 ## Autoload "Session": what the menus chose (mode, AIs, rules) and the connection to the local AI
 ## service. The service is the Python brain server (server/app.py) on 127.0.0.1:8000; its /local
@@ -14,9 +16,32 @@ var service_ok := false
 var service_note := ""
 var _pid := -1                    # the server process, if this game started it
 
+signal settings_changed()
+
+const GRAPHICS_PRESETS := {
+	"low": {"gi": false, "ssao": false, "ssil": false, "ssr": false, "fog": false, "glow": true,
+			"shadows": 1, "msaa": 0, "render_scale": 0.75},
+	"medium": {"gi": false, "ssao": true, "ssil": false, "ssr": false, "fog": true, "glow": true,
+			"shadows": 1, "msaa": 1, "render_scale": 0.85},
+	"high": {"gi": false, "ssao": true, "ssil": true, "ssr": false, "fog": true, "glow": true,
+			"shadows": 2, "msaa": 1, "render_scale": 1.0},
+	"ultra": {"gi": true, "ssao": true, "ssil": true, "ssr": true, "fog": true, "glow": true,
+			"shadows": 2, "msaa": 2, "render_scale": 1.0},
+}
+const SETTING_DEFAULTS := {
+	"quality": "high",
+	"gi": false, "ssao": true, "ssil": true, "ssr": false, "fog": true, "glow": true,
+	"shadows": 2, "msaa": 1, "render_scale": 1.0,
+	"window_mode": 0, "vsync": true, "fps_cap": 0,
+	"vol_master": 1.0, "vol_sfx": 0.9, "vol_ambience": 0.8, "vol_ui": 0.85,
+	"fov": 70.0, "mouse_sens": 1.0, "invert_y": false, "hud_compact": false,
+}
+
 # What to play (filled by the menu, read by the game scenes)
 var config := {}                  # {"mode", "slots": [{"label", "ai": {...}, "team"}], "rules": {...}}
 var last_result := {}             # the last match's result table, for the menu
+var story_session := {}           # active Story Architect campaign state & inspector data
+var last_story_result := {}       # completed chapter result handed back to story_director.gd
 var prefs := {}                   # remembered choices (user://prefs.json)
 
 
@@ -24,10 +49,106 @@ func _ready() -> void:
 	repo = ProjectSettings.globalize_path("res://").path_join("..").simplify_path()
 	_load_prefs()
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	# Full screen by default (project setting); --windowed (tests, screenshots) or the saved choice
+	var st := settings()
+	prefs["settings"] = st
 	var args := OS.get_cmdline_user_args()
-	if "--windowed" in args or "--screenshot" in args or "--tour" in args or bool(prefs.get("windowed", false)):
+	if "--windowed" in args or "--screenshot" in args or "--tour" in args:
 		set_fullscreen(false)
+	else:
+		apply_display()
+
+
+func settings() -> Dictionary:
+	var out := SETTING_DEFAULTS.duplicate()
+	var saved = prefs.get("settings", {})
+	if typeof(saved) == TYPE_DICTIONARY:
+		out.merge(saved, true)
+	elif bool(prefs.get("windowed", false)):
+		out["window_mode"] = 2
+	return out
+
+
+func get_setting(key: String, fallback = null):
+	return settings().get(key, SETTING_DEFAULTS.get(key, fallback))
+
+
+func set_setting(key: String, value) -> void:
+	var st := settings()
+	st[key] = value
+	if key in ["gi", "ssao", "ssil", "ssr", "fog", "glow", "shadows", "msaa", "render_scale"]:
+		st["quality"] = "custom"
+	if key == "window_mode":
+		prefs["windowed"] = int(value) == 2
+	prefs["settings"] = st
+	apply_display()
+	apply_audio()
+	save_prefs()
+	settings_changed.emit()
+
+
+func apply_quality_preset(q: String) -> void:
+	var st := settings()
+	var p: Dictionary = GRAPHICS_PRESETS.get(q, GRAPHICS_PRESETS["high"])
+	st["quality"] = q
+	for k in p:
+		st[k] = p[k]
+	prefs["settings"] = st
+	apply_display()
+	save_prefs()
+	settings_changed.emit()
+
+
+func recommended_quality(hw: Dictionary) -> String:
+	var sys: Dictionary = hw.get("system", hw) if typeof(hw) == TYPE_DICTIONARY else {}
+	var vram := float(sys.get("vram_gb", 0.0))
+	var gpu := str(sys.get("gpu", ""))
+	var backend := str(sys.get("backend", "cpu"))
+	if gpu == "" or backend == "cpu":
+		return "medium" if float(sys.get("ram_gb", 0.0)) >= 12.0 else "low"
+	if backend == "cuda" and vram >= 8.0:
+		return "ultra"
+	if vram >= 6.0:
+		return "high"
+	return "medium"
+
+
+func apply_recommended_settings(hw: Dictionary) -> String:
+	var q := recommended_quality(hw)
+	apply_quality_preset(q)
+	return q
+
+
+func apply_display() -> void:
+	var vp := get_viewport()
+	if vp != null:
+		var msaa_idx := clampi(int(get_setting("msaa", 1)), 0, 2)
+		vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][msaa_idx]
+		vp.scaling_3d_scale = clampf(float(get_setting("render_scale", 1.0)), 0.5, 1.0)
+	if DisplayServer.get_name() == "headless":
+		return
+	Engine.max_fps = maxi(0, int(get_setting("fps_cap", 0)))
+	DisplayServer.window_set_vsync_mode(
+			DisplayServer.VSYNC_ENABLED if bool(get_setting("vsync", true)) else DisplayServer.VSYNC_DISABLED)
+	var args := OS.get_cmdline_user_args()
+	if "--windowed" in args or "--screenshot" in args or "--tour" in args:
+		return
+	match clampi(int(get_setting("window_mode", 0)), 0, 2):
+		0:
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+		1:
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN)
+		2:
+			set_fullscreen(false)
+
+
+func apply_audio() -> void:
+	var sfx := get_node_or_null("/root/Sfx")
+	if sfx == null or not sfx.has_method("set_bus_level"):
+		return
+	sfx.set_bus_level("Master", float(get_setting("vol_master", 1.0)))
+	sfx.set_bus_level("SFX", float(get_setting("vol_sfx", 0.9)))
+	sfx.set_bus_level("Ambience", float(get_setting("vol_ambience", 0.8)))
+	sfx.set_bus_level("UI", float(get_setting("vol_ui", 0.85)))
 
 
 func set_fullscreen(on: bool) -> void:
@@ -47,9 +168,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and (event.physical_keycode == KEY_F11
 			or (event.physical_keycode == KEY_ENTER and event.alt_pressed)):
 		var full := DisplayServer.window_get_mode() != DisplayServer.WINDOW_MODE_FULLSCREEN
-		set_fullscreen(full)
-		prefs["windowed"] = not full
-		save_prefs()
+		set_setting("window_mode", 0 if full else 2)
 		get_viewport().set_input_as_handled()
 
 

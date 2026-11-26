@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-ac3bc3ea24e5195d0555
 """Safe evaluator for playbook conditions (replaces eval in rag_system/tactical_db.py).
 
 Grammar accepted (after translating AND/OR/NOT to and/or/not):

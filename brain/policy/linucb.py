@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-b4271c1972c202b1fd09
 """Disjoint LinUCB with designer priors, discounting and softmax selection.
 
 Per arm a:   A_a = lambda I,  b_a = lambda * theta_prior_a

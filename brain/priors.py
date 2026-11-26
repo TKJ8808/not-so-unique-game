@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-f236bcea777423b9936f
 """Designer priors for LinUCB: theta_prior per arm in context space.
 
 Context layout: [22 behavior z-scores, 6 battlefield values, bias].

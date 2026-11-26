@@ -1,0 +1,4 @@
+flowchart LR
+  H[Host PC: Godot authoritative + AI service + Colyseus :2567] <-->|snapshots 20 Hz| R[Room fight: relay only]
+  R <-->|position, aim, shots ~30/s| B[Player B]
+  R <--> C[Player C]

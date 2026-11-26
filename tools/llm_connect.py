@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-69253c4cb5311bf360b6
 """Test any LLM as the bot commander on real game states; save a keyless one as the server's model.
 
     python -m tools.llm_connect --list                                       # presets

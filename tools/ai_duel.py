@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-c2ef0fc27794747a4a5c
 """Headless AI vs AI matches: any two (or more) AIs fight in the fighter arena, no window.
 
     python -m tools.ai_duel --list                                   # AIs found on this PC

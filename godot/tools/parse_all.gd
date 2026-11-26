@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-33fdb90ef3670d465901
 extends SceneTree
 ## Loads (compiles) every script under res://scripts and res://tools; prints PARSE_OK or the failures.
 ##   godot --headless --path godot --script res://tools/parse_all.gd

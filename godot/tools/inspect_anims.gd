@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-86dd12e39a637085849b
 extends SceneTree
 ## For Mixamo animation files: the clip length, track count, and how far the hips travel
 ## (x = sideways, z = forward/back in the file's frame) — tells "strafe left" from "strafe right"

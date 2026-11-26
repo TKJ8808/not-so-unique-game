@@ -1,3 +1,5 @@
+# Elder Mind (c) 2026 Tarun Kumar Jain. All rights reserved.
+# Original work of Tarun Kumar Jain. Signature: EM3-34843d42b5c87c10ee50
 """Adaptive Arena desktop client (Task 12).
 
 Plays the same match code as the simulator (sim.GameSim, SimBot, SimPlayer), so the policy
