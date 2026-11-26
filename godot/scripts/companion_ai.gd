@@ -27,8 +27,13 @@ func attach_companion(p_arena, fighter) -> void:
 	_banter_t = 6.0
 
 
+func has_active_companion() -> bool:
+	return companion != null and is_instance_valid(companion) and companion.alive \
+			and companion.team == 0 and not companion.yielded
+
+
 func ping_to(target_pos: Vector3, new_mode := "hold_anchor", line := "") -> void:
-	if companion == null or not is_instance_valid(companion) or not companion.alive:
+	if not has_active_companion():
 		return
 	if mode == new_mode and anchor_pos.distance_to(target_pos) < 3.0:
 		mode = "follow"

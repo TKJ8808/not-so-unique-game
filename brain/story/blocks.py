@@ -485,8 +485,9 @@ def build_pass1_gbnf() -> str:
     return r"""root ::= "{" ws "\"arc_status\":" ws arc "," ws "\"world\":" ws world "," ws "\"objective\":" ws objective "," ws "\"artifact_archetype\":" ws artifact "," ws "\"rule_ids\":" ws rulelist ws "}"
 ws ::= " "?
 arc ::= "\"INTRODUCE\"" | "\"ESCALATE\"" | "\"TWIST\"" | "\"CLIMAX\""
-biome ::= "\"obsidian_sanctum\"" | "\"clockwork_factory\"" | "\"glitched_eden\"" | "\"sunken_archive\"" | "\"scorched_core\"" | "\"white_paradox\""
+biome ::= "\"obsidian_sanctum\"" | "\"clockwork_factory\"" | "\"glitched_eden\"" | "\"sunken_archive\"" | "\"scorched_core\"" | "\"white_paradox\"" | "\"city_streets\"" | "\"open_hills\""
 shader ::= "\"pbr_cinematic\"" | "\"cel_graphic\"" | "\"glitch_corrupt\"" | "\"stylized_noir\"" | "\"thermal_hunter\"" | "\"crimson_overheat\""
+scale ::= "\"normal\"" | "\"miniature\"" | "\"titanic\""
 density ::= "\"sparse\"" | "\"standard\"" | "\"dense\""
 lighting ::= "\"noon\"" | "\"eclipse\"" | "\"blackout\"" | "\"crimson_storm\""
 hazard ::= "\"none\"" | "\"emp_pulses_30s\"" | "\"toxic_fog\"" | "\"low_gravity\""
@@ -495,9 +496,9 @@ optional ::= "\"none\"" | "\"no_cover_broken\"" | "\"spare_yielded\"" | "\"find_
 artifact ::= "\"cache_scrambler\"" | "\"bandit_spoofer\"" | "\"grammar_fracture\"" | "\"neural_tether\"" | "\"seismic_key\"" | "\"chrono_lens\"" | "\"crown_of_spite\"" | "\"whispering_shard\"" | "\"size_inverter\"" | "\"gravity_flipper\""
 ruleid ::= "\"r_anticamp\"" | "\"r_defector\"" | "\"r_relic\"" | "\"r_low_hp_wave\"" | "\"r_breach_storm\"" | "\"r_extract_early\""
 num ::= [1-9] [0-9]? [0-9]? [0-9]? [0-9]?
-world ::= "{" ws "\"biome\":" ws biome "," ws "\"shader\":" ws shader "," ws "\"seed\":" ws num "," ws "\"cover_density\":" ws density "," ws "\"lighting\":" ws lighting "," ws "\"hazard\":" ws hazard ws "}"
+world ::= "{" ws "\"biome\":" ws biome "," ws "\"shader\":" ws shader "," ws "\"scale_mode\":" ws scale "," ws "\"seed\":" ws num "," ws "\"cover_density\":" ws density "," ws "\"lighting\":" ws lighting "," ws "\"hazard\":" ws hazard ws "}"
 objective ::= "{" ws "\"primary\":" ws primary "," ws "\"optional\":" ws optional ws "}"
-rulelist ::= "[" ws ruleid ("," ws ruleid)* ws "]"
+rulelist ::= "[" ws (ruleid ("," ws ruleid)*)? ws "]"
 """
 
 

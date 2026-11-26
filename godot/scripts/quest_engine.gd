@@ -22,7 +22,8 @@ var steps: Array = []           # [{"id", "title", "hint", "target": Vector3, "d
 var _title_lbl: Label
 var _hint_lbl: Label
 var _beacon_mesh: MeshInstance3D = null
-var _courtyard_cleared := false
+var _courtyard_resolved := false
+var final_room_reached := false
 
 
 func setup(p_arena, p_builder, p_companion) -> void:
@@ -112,6 +113,7 @@ func _spawn_world_objectives() -> void:
 	var term := Interactable.new()
 	term.setup("terminal", anc.get("hack_terminal", Vector3(-18, 0.1, -18)))
 	arena.add_child(term)
+	term.hack_complete.connect(_on_terminal_hack_complete)
 	terminal = term
 
 	# Construct multi-step Adventure Quest Chain
@@ -120,7 +122,7 @@ func _spawn_world_objectives() -> void:
 			"hint": "Advance onto the Obsidian Bridge toward the glowing gate.",
 			"target": Vector3(0, 1.5, 36.0)},
 		{"id": "puzzle_gate", "title": "Unlock the Co-Op Rune Seal",
-			"hint": "Shoot both Conduit Crystals, or press [F] to send an ally onto the East Plate while you stand West.",
+			"hint": "Shoot both Conduit Crystals, or if an ally is with you, press [F] to send them to the East Plate.",
 			"target": anc.get("puzzle_plate_a", Vector3(-12, 1.5, 26))},
 		{"id": "courtyard", "title": "Clear the Courtyard & Confront Vessel",
 			"hint": "Defeat patrolling Overseer units in the Courtyard to unlock the Sanctum.",
@@ -166,8 +168,18 @@ func _unhandled_input(event: InputEvent) -> void:
 	if arena == null or not arena.running() or arena.human == null or not arena.human.alive:
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
-		if event.physical_keycode == KEY_F and companion_mgr != null and plates.size() >= 2:
-			companion_mgr.ping_to(plates[1].global_position, "hold_anchor")
+		if event.physical_keycode == KEY_F:
+			if companion_mgr == null or not companion_mgr.has_active_companion():
+				var msg := "No active ally can receive this ping."
+				if gates.has("puzzle") and not gates["puzzle"].active:
+					msg += " Shoot both Conduit Crystals to unseal the gate."
+				arena.hud.feed(msg, Color(1.0, 0.72, 0.3))
+			elif gates.has("puzzle") and not gates["puzzle"].active and plates.size() >= 2:
+				companion_mgr.ping_to(plates[1].global_position, "hold_anchor", "Holding the east rune plate.")
+			elif terminal != null and not terminal.active:
+				companion_mgr.ping_to(terminal.global_position, "hack_anchor", "Holding the memory terminal. Keep the area clear.")
+			elif steps.size() > 3:
+				companion_mgr.ping_to(steps[3]["target"], "hold_anchor", "Moving ahead to the core chamber.")
 		elif event.physical_keycode == KEY_E and terminal != null:
 			if arena.human.global_position.distance_to(terminal.global_position) <= 4.0 and not terminal.active:
 				terminal.active = true
@@ -193,8 +205,13 @@ func _physics_process(delta: float) -> void:
 
 	if step_idx == 0 and arena.human != null and arena.human.global_position.z < 36.5:
 		_advance_step()
-	elif step_idx == 2 and _courtyard_cleared:
+	elif step_idx == 2 and _courtyard_resolved:
 		_advance_step()
+	if step_idx == 3 and not final_room_reached and arena.human != null \
+			and arena.human.global_position.z < -50.0:
+		final_room_reached = true
+		_hint_lbl.text = "Directive complete when the remaining threats are neutralized."
+		arena.hud.feed("CORE CHAMBER REACHED — Complete the chapter directive.", Color(1.0, 0.78, 0.2))
 
 
 func _on_unit_killed(_f, _shooter) -> void:
@@ -206,7 +223,7 @@ func _on_unit_yielded(_f) -> void:
 
 
 func _check_courtyard_progress() -> void:
-	if _courtyard_cleared:
+	if _courtyard_resolved:
 		return
 	# Unlock Sanctum Gate once non-boss Courtyard guards are neutralized/yielded
 	var guards_left := 0
@@ -214,14 +231,22 @@ func _check_courtyard_progress() -> void:
 		if f.team == 1 and f.alive and not f.yielded and f.story_role != "hunter_boss":
 			guards_left += 1
 	if guards_left == 0:
-		_courtyard_cleared = true
+		_courtyard_resolved = true
 		if gates.has("sanctum") and not gates["sanctum"].active:
 			gates["sanctum"].open_gate()
 			arena.hud.feed("SANCTUM UNSEALED — Advance into the Core Chamber!", Color(1.0, 0.78, 0.2))
 		_check_courtyard_step()
 
 
+func _on_terminal_hack_complete(_obj) -> void:
+	_courtyard_resolved = true
+	if gates.has("sanctum") and not gates["sanctum"].active:
+		gates["sanctum"].open_gate()
+	arena.hud.feed("MEMORY TERMINAL HACKED — Sanctum gate unsealed.", Color(0.25, 0.95, 1.0))
+	_check_courtyard_step()
+
+
 func _check_courtyard_step() -> void:
-	if step_idx < 3 and _courtyard_cleared:
+	if step_idx < 3 and _courtyard_resolved:
 		step_idx = 3
 		_refresh_hud()

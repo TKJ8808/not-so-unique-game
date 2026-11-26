@@ -741,7 +741,7 @@ func _to_menu() -> void:
 func _open_commander_link() -> void:
 	var roster := []
 	for f in fighters + pending:
-		if f.brain != null and f.brain.control_mode == "commander_squad":
+		if f.team == 1 and f.brain != null and f.brain.control_mode == "commander_squad":
 			roster.append({"bot_id": f.bot_id, "type": "BOT", "max_hp": f.max_hp})
 	if roster.is_empty():
 		return
@@ -757,7 +757,10 @@ func _open_commander_link() -> void:
 	brain_link.broadcast_received.connect(func(txt: String):
 		if txt != "":
 			hud.chat("OVERSEER CORTEX", Color(1.0, 0.55, 0.25), txt))
-	brain_link.configure(args.get("brain-url", "ws://127.0.0.1:%d/v1/ws" % Session.PORT), Session.client_key(), {}, func(): return t)
+	var combat_ai: Dictionary = Session.story_session.get("combat_ai", {})
+	var profile_id := str(combat_ai.get("id", ""))
+	brain_link.configure(args.get("brain-url", "ws://127.0.0.1:%d/v1/ws" % Session.PORT),
+			Session.client_key(), {}, func(): return t, profile_id, Session.local_key)
 	brain_link.start()
 	var ch := int(story_blueprint.get("chapter_index", 1))
 	brain_link.start_match("story_ch%d_%d" % [ch, seed_value], clampi(ch, 1, 10), round_s,
@@ -902,7 +905,7 @@ func _physics_process(delta: float) -> void:
 			human.near_cover = near_cover(human.global_position)
 			var cmd_bots := []
 			for f in fighters:
-				if f.brain != null and f.brain.control_mode == "commander_squad":
+				if f.team == 1 and f.brain != null and f.brain.control_mode == "commander_squad":
 					cmd_bots.append(f)
 			var send_pk := _cmd_pick_t >= 2.0
 			if send_pk:

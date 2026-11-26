@@ -123,7 +123,7 @@ func _build_crystal() -> void:
 
 static func _relay_script() -> GDScript:
 	var g := GDScript.new()
-	g.source_code = "extends StaticBody3D\nvar owner_node = null\nfunc take_hit(_amt: float) -> float:\n\tif owner_node != null:\n\t\towner_node.trigger_crystal()\n\treturn 1.0\nfunc break_hit(_amt: float, _pos: Vector3) -> void:\n\tif owner_node != null:\n\t\towner_node.trigger_crystal()\n"
+	g.source_code = "extends StaticBody3D\nvar owner_node = null\nfunc break_hit(_amt: float, _pos: Vector3) -> void:\n\tif owner_node != null:\n\t\towner_node.trigger_crystal()\n"
 	g.reload()
 	return g
 

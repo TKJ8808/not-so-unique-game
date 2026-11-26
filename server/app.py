@@ -290,7 +290,15 @@ def create_app(settings=None, engine=None) -> FastAPI:
             hub.counters["rejected_auth"] += 1
             await _reject(ws, "auth", "valid api_key required")
             return
-        player_engine, llm_error = _player_engine(hello, settings)
+        if hello.local_profile_id:
+            if hello.role != "desktop" or not is_direct_local(ws.client, ws.headers) \
+                    or not hub.secrets.check_admin_key(hello.local_profile_key):
+                hub.counters["rejected_auth"] += 1
+                await _reject(ws, "auth", "local AI profiles require a direct local connection and local key")
+                return
+            player_engine, llm_error = _local_profile_engine(hello.local_profile_id)
+        else:
+            player_engine, llm_error = _player_engine(hello, settings)
         session = None
         if hello.resume_session and hello.resume_session in hub.suspended:
             cand, _t = hub.suspended[hello.resume_session]
@@ -312,7 +320,8 @@ def create_app(settings=None, engine=None) -> FastAPI:
         welcome = {"type": "welcome", "session_id": session.session_id, "protocol": 1,
                    "policy_version": hub.policy_store.policy.version, "resumed": session.brain is not None,
                    "llm": bool(sch and (session.engine is not None or sch.engine is not None)),
-                   "llm_source": ("player_key" if session.engine is not None
+                   "llm_source": ("local_profile" if hello.local_profile_id and session.engine is not None
+                                  else "player_key" if session.engine is not None
                                   else "server" if sch and sch.engine is not None else None)}
         if llm_error:
             welcome["llm_error"] = llm_error
@@ -392,6 +401,20 @@ def _player_engine(hello: Hello, settings):
                            structured=settings.llm_structured), None
     except Exception as exc:  # noqa: BLE001 - messages from make_engine never contain the key
         return None, str(exc)[:200]
+
+
+def _local_profile_engine(profile_id: str):
+    """Resolve a saved AI profile on the local server; credentials never cross the WebSocket."""
+    try:
+        from client import ai_profiles as aip
+
+        profile = next((p for p in aip.discover() if p.id == profile_id), None)
+        if profile is None or profile.kind == "none":
+            return None, "selected local AI profile is unavailable"
+        return aip.engine_for(profile), None
+    except Exception as exc:  # noqa: BLE001 - surfaced in the welcome status without exposing secrets
+        log.warning("Local Commander profile %s unavailable (%s)", profile_id, type(exc).__name__)
+        return None, f"selected local AI profile unavailable ({type(exc).__name__})"
 
 
 def _safe_put(q: asyncio.Queue, m) -> None:

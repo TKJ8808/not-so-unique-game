@@ -468,6 +468,24 @@ Each event includes a stable ID, chapter, actor, target, time/order, and relevan
 
 **Exit condition:** A first-time player can understand controls, objective, AI status, consequence, and fallback without a developer explaining the game.
 
+### Re-verified status after the attached audit
+
+The audit is a roadmap, not a fully current description of the repository. The following items were checked against the code; only the "implemented in this pass" items are new changes from this implementation work.
+
+**Already present before this pass:** constrained BlockScript validation and deterministic fallback; bounded local Pass-1 grammar and a 350-token budget; generated Pass-2 line IDs and Chapter 2+ dilemmas; Windows SAPI text-to-speech fallback; player shots/hits in match telemetry; player-facing adaptation reasons; and a prominent Story campaign menu option.
+
+**Implemented in this pass:**
+
+- The selected Architect now runs both generation passes for Chapter 1. Its world and artifact may vary, while the authored VEX-09 introduction, dilemma, and core objective stay intact.
+- Pass 1 and Pass 2 now receive structured schemas on remote providers as well as schema-based local calls. Pass 1 also exposes the supported scale modes in its grammar.
+- Pass 2 receives player-facing campaign facts instead of the raw telemetry digest.
+- Crystal shots route through the breakable-object handler, terminal completion unseals the Sanctum, and elimination-based chapters cannot finish before the player reaches the Core Chamber. Extraction uses the authored Room 4 anchor when available.
+- Companion pings now explain when no ally is available, and select a useful objective as the campaign progresses. The Commander roster/state excludes player-team companions. The selected combat profile is resolved by the local server using its saved credentials; the WebSocket carries the profile ID and local authentication key only over an authenticated loopback connection, never the provider credentials.
+
+**Still open:** The Architect still chooses from fixed, authored templates and a small rule bank; it does not yet compose a variable-length beat graph or arbitrary safe rules. Campaign length and ending selection remain bounded/deterministic rather than LLM-authored. `scale_mode`, roster personality/memory policy, and the `DROP_ARTIFACT` rule action are validated or represented in data but their intended effects are not fully applied in the Godot runtime. Production biome geometry/materials, telegraphed boss mechanics, and live in-match voice/text parley remain follow-up work. Phase 0 is therefore **in progress**, not complete; Phases 1-3 are not complete.
+
+**Audit corrections:** `line_intro` and Chapter 2+ dilemmas are already ensured by the Architect; shots/hits telemetry is already written; extraction completion was already evaluated, although its Room 4 anchor was unused until this pass. These should not be treated as outstanding defects.
+
 ## 14. Definition of done and acceptance tests
 
 ### Campaign and narrative

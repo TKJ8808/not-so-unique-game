@@ -14,11 +14,18 @@ from typing import Any
 from brain.story.blocks import (
     ARC_STATUSES,
     ARTIFACT_ARCHETYPES,
+    BIOMES,
     BlockScript,
+    COVER_DENSITIES,
     DilemmaBlock,
     DilemmaOptionBlock,
     GOLDEN_BLUEPRINTS,
+    HAZARDS,
+    LIGHTINGS,
+    OPTIONAL_OBJECTIVES,
+    PRIMARY_OBJECTIVES,
     RuleBlock,
+    SHADERS,
     VoiceLineBlock,
     build_pass1_gbnf,
     golden_blueprint,
@@ -35,10 +42,11 @@ PASS1_SYSTEM = """You are THE ELDER MIND, Architect of a tactical 3D combat simu
 Choose the next chapter's structural blocks from the telemetry digest and mood.
 Respond ONLY with JSON matching the exact schema."""
 
-PASS1_GLOSSARY = """JSON keys: {"arc_status":ARC,"world":{"biome":BIOME,"shader":SHADER,"seed":int,"cover_density":DENSITY,"lighting":LIGHT,"hazard":HAZARD},"objective":{"primary":PRIMARY,"optional":OPT},"artifact_archetype":ART,"rule_ids":[RULE,...]}
+PASS1_GLOSSARY = """JSON keys: {"arc_status":ARC,"world":{"biome":BIOME,"shader":SHADER,"scale_mode":SCALE,"seed":int,"cover_density":DENSITY,"lighting":LIGHT,"hazard":HAZARD},"objective":{"primary":PRIMARY,"optional":OPT},"artifact_archetype":ART,"rule_ids":[RULE,...]}
 ARC: INTRODUCE|ESCALATE|TWIST|CLIMAX
-BIOME: obsidian_sanctum|clockwork_factory|glitched_eden|sunken_archive|scorched_core|white_paradox
+BIOME: obsidian_sanctum|clockwork_factory|glitched_eden|sunken_archive|scorched_core|white_paradox|city_streets|open_hills
 SHADER: pbr_cinematic|cel_graphic|glitch_corrupt|stylized_noir|thermal_hunter|crimson_overheat
+SCALE: normal|miniature|titanic
 DENSITY: sparse|standard|dense
 LIGHT: noon|eclipse|blackout|crimson_storm
 HAZARD: none|emp_pulses_30s|toxic_fog|low_gravity
@@ -92,12 +100,48 @@ def _call_pass1(engine, prompt: str) -> tuple[dict[str, Any] | None, str]:
             _reset_shared_brief(engine)
             raw = "".join(chunks)
         else:
-            raw = engine.chat(f"{PASS1_SYSTEM}\n{PASS1_GLOSSARY}", prompt, None)
+            raw = engine.chat(f"{PASS1_SYSTEM}\n{PASS1_GLOSSARY}", prompt, _pass1_schema())
             _reset_shared_brief(engine)
         return _extract_json(raw), raw
     except Exception as exc:  # noqa: BLE001
         log.warning("Architect Pass 1 failed: %s", exc)
         return None, str(exc)
+
+
+def _pass1_schema() -> dict[str, Any]:
+    return {
+        "type": "object",
+        "properties": {
+            "arc_status": {"type": "string", "enum": list(ARC_STATUSES)},
+            "world": {
+                "type": "object",
+                "properties": {
+                    "biome": {"type": "string", "enum": list(BIOMES)},
+                    "shader": {"type": "string", "enum": list(SHADERS)},
+                    "scale_mode": {"type": "string", "enum": ["normal", "miniature", "titanic"]},
+                    "seed": {"type": "integer", "minimum": 1, "maximum": 99999},
+                    "cover_density": {"type": "string", "enum": list(COVER_DENSITIES)},
+                    "lighting": {"type": "string", "enum": list(LIGHTINGS)},
+                    "hazard": {"type": "string", "enum": list(HAZARDS)},
+                },
+                "required": ["biome", "shader", "scale_mode", "seed", "cover_density", "lighting", "hazard"],
+            },
+            "objective": {
+                "type": "object",
+                "properties": {
+                    "primary": {"type": "string", "enum": list(PRIMARY_OBJECTIVES)},
+                    "optional": {"type": "string", "enum": list(OPTIONAL_OBJECTIVES)},
+                },
+                "required": ["primary", "optional"],
+            },
+            "artifact_archetype": {"type": "string", "enum": list(ARTIFACT_ARCHETYPES)},
+            "rule_ids": {
+                "type": "array",
+                "items": {"type": "string", "enum": ["r_anticamp", "r_defector", "r_relic", "r_low_hp_wave", "r_breach_storm", "r_extract_early"]},
+            },
+        },
+        "required": ["arc_status", "world", "objective", "artifact_archetype", "rule_ids"],
+    }
 
 
 def _pass2_schema(line_ids: list[str]) -> dict[str, Any]:
@@ -113,7 +157,7 @@ def _pass2_schema(line_ids: list[str]) -> dict[str, Any]:
             },
             "dilemma_prompt": {"type": "string"},
         },
-        "required": ["title", "lines"],
+        "required": ["title", "lines", "dilemma_prompt"],
     }
 
 
@@ -121,8 +165,7 @@ def _call_pass2(engine, prompt: str, line_ids: list[str] | None = None) -> tuple
     if engine is None:
         return None, "no_engine"
     try:
-        prov = getattr(engine, "info", lambda: {})().get("provider")
-        schema = _pass2_schema(line_ids or []) if prov in ("local", "local-server") else None
+        schema = _pass2_schema(line_ids or [])
         raw = engine.chat(PASS2_SYSTEM, prompt, schema)
         _reset_shared_brief(engine)
         return _extract_json(raw), raw
@@ -182,6 +225,13 @@ def _skeleton_to_blueprint(
             "gameplay_hook": art_arch,
             "narrative_tag": f"mood_{state.ai_mood}",
         }
+
+    if chapter_index == 1:
+        # Keep the authored VEX-09 introduction and its choice intact while allowing the
+        # Architect to shape the first world's look and surprise artifact.
+        base["arc_status"] = "INTRODUCE"
+        base["objective"] = copy.deepcopy(GOLDEN_BLUEPRINTS[1]["objective"])
+        return base
 
     # Add adaptive roster composition reflecting mood & living canon
     roster = []
@@ -414,18 +464,6 @@ def generate_next_chapter(
 ) -> tuple[BlockScript, dict[str, Any]]:
     """Run Two-Pass Architect during intermission; returns (validated BlockScript, inspector trace)."""
     ch = state.chapter_index
-    if ch == 1 and state.last_blueprint is None:
-        # Grounded calibration chapter on Chapter 1
-        bs = golden_blueprint(1, capability_tier=state.capability_tier)
-        trace = {
-            "pass1_ok": True,
-            "pass2_ok": True,
-            "mode": "calibration_hook",
-            "repairs": [],
-            "parley": parley_line[:160],
-        }
-        return bs, trace
-
     if state.capability_tier == "OFFLINE_FALLBACK" or engine is None:
         bs = golden_blueprint(ch, capability_tier=state.capability_tier)
         return bs, {"pass1_ok": False, "pass2_ok": False, "mode": "offline_fallback", "repairs": []}
@@ -452,11 +490,16 @@ def generate_next_chapter(
     line_ids = _ensure_comms_entries(bs, state)
     if ch >= 2:
         _ensure_dilemma(bs, state)
+    campaign_facts = state.adaptation_reasons[:3] or ["This is the opening chapter; establish the Lattice and the player's immediate objective."]
+    if state.allied_tags:
+        campaign_facts.append("Known allies: " + ", ".join(tag.replace("_", " ") for tag in state.allied_tags[-3:]))
+    if state.artifacts_owned:
+        campaign_facts.append("Recovered artifacts: " + ", ".join(tag.replace("_", " ") for tag in state.artifacts_owned[-3:]))
     p2_prompt = (
-        f"CH={ch} ARC={bs.arc_status} BIOME={bs.world.biome} LIGHT={bs.world.lighting} MOOD={state.ai_mood}\n"
-        f"UNITS={[u.tag for u in bs.roster]} LINE_IDS={line_ids}\n"
-        f"DIGEST:\n{state.last_digest[:320]}\n"
-        + (f"SUBJECT_PARLEY: {parley_clean}\n" if parley_clean else "")
+        f"Chapter {ch}; arc {bs.arc_status}; biome {bs.world.biome}; lighting {bs.world.lighting}; mood {state.ai_mood}.\n"
+        f"Allowed dialogue targets: {line_ids}\n"
+        f"Grounded campaign facts: {campaign_facts}\n"
+        + (f"Player's parley: {parley_clean}\n" if parley_clean else "")
     )
     skin, p2_raw = _call_pass2(engine, p2_prompt, line_ids)
     bs = _apply_narrative_skin(bs, skin, state)
@@ -481,7 +524,7 @@ def generate_epilogue(state: CampaignState, ending: dict[str, Any], engine=None)
     prompt = (
         f"ENDING={ending['title']} PREMISE={ending['premise']}\n"
         f"MOOD={state.ai_mood} ALLIES={ending['alive_allies']} DEAD={ending['dead_tags'][-4:]}\n"
-        f'Reply with JSON: {{"title":"{ending["title"]}","lines":{{"epilogue":"<max 35 words>"}}}}'
+        f'Reply with JSON: {{"title":"{ending["title"]}","lines":{{"epilogue":"<max 35 words>"}},"dilemma_prompt":""}}'
     )
     skin, _ = _call_pass2(engine, prompt, ["epilogue"])
     if skin and isinstance(skin.get("lines"), dict):

@@ -361,6 +361,46 @@ def test_ws_player_key_accepted_and_never_stored_or_logged(client):
                 assert secret.encode() not in fh.read(), f"the player's key was written to {f}"
 
 
+def test_ws_local_profile_requires_loopback_and_local_admin_key(client, monkeypatch):
+    import server.app as app_mod
+
+    c, s = client
+    admin_key = open(os.path.join(s.data_dir, "admin.key"), encoding="utf-8").read().strip()
+    monkeypatch.setattr(app_mod, "is_direct_local", lambda *_args: True)
+    with c.websocket_connect("/v1/ws") as ws:
+        ws.send_text(json.dumps(_desktop_hello(s, local_profile_id="story-combat")))
+        assert ws.receive_json()["code"] == "auth"
+
+    monkeypatch.setattr(app_mod, "is_direct_local", lambda *_args: False)
+    with c.websocket_connect("/v1/ws") as ws:
+        ws.send_text(json.dumps(_desktop_hello(
+            s, local_profile_id="story-combat", local_profile_key=admin_key)))
+        assert ws.receive_json()["code"] == "auth"
+
+
+def test_ws_local_profile_is_resolved_on_server(client, monkeypatch):
+    from brain.llm.engine import StubEngine
+    import server.app as app_mod
+
+    c, s = client
+    admin_key = open(os.path.join(s.data_dir, "admin.key"), encoding="utf-8").read().strip()
+    engine = StubEngine()
+    monkeypatch.setattr(app_mod, "is_direct_local", lambda *_args: True)
+    monkeypatch.setattr(app_mod, "_local_profile_engine", lambda _profile_id: (engine, None))
+    with c.websocket_connect("/v1/ws") as ws:
+        ws.send_text(json.dumps(_desktop_hello(
+            s, local_profile_id="story-combat", local_profile_key=admin_key)))
+        welcome = ws.receive_json()
+        assert welcome["llm"] is True
+        assert welcome["llm_source"] == "local_profile"
+        ws.send_text(json.dumps({
+            "type": "match_start", "match_id": "story-profile-test", "roster": [{"bot_id": "enemy"}],
+        }))
+        assert ws.receive_json()["type"] == "match_ack"
+        ws.send_text(json.dumps({"type": "match_end", "outcome": "abort"}))
+        assert ws.receive_json()["type"] == "match_summary"
+
+
 def test_ws_player_key_only_for_fixed_cloud_providers(client):
     c, s = client
     for preset in ("ollama", "vllm", "custom", "http://169.254.169.254"):

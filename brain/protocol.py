@@ -58,6 +58,8 @@ class Hello(_Msg):
     world: World = World()
     resume_session: Optional[str] = Field(None, max_length=64)
     llm: Optional[LLMChoice] = None
+    local_profile_id: Optional[str] = Field(None, max_length=400)
+    local_profile_key: Optional[str] = Field(None, max_length=200)
 
 
 class RosterEntry(_Msg):

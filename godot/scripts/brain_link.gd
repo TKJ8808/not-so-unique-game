@@ -22,6 +22,8 @@ signal status_changed(text)
 var url := "ws://127.0.0.1:8000/v1/ws"
 var api_key := ""
 var llm := {}                         # {"preset", "model", "api_key"} or empty
+var local_profile_id := ""
+var local_key := ""
 var ws := WebSocketPeer.new()
 var state := "idle"                   # idle | connecting | waiting_welcome | ready | closed
 var session_id := ""
@@ -40,11 +42,19 @@ var counts := {"plan": 0, "orders": 0, "broadcast": 0, "error": 0, "match_summar
 var last_error := ""
 
 
-func configure(p_url: String, key: String, p_llm: Dictionary, clock: Callable) -> void:
+func configure(p_url: String, key: String, p_llm: Dictionary, clock: Callable,
+		p_local_profile_id := "", p_local_key := "") -> void:
 	url = p_url
 	api_key = key
 	llm = p_llm
 	_clock = clock
+	local_profile_id = p_local_profile_id
+	local_key = p_local_key
+
+
+func _uses_local_profile() -> bool:
+	return local_profile_id != "" and local_profile_id != "none" and local_key != "" \
+			and url.begins_with("ws://127.0.0.1:")
 
 
 func connected() -> bool:
@@ -77,6 +87,9 @@ func _hello() -> Dictionary:
 		h["api_key"] = api_key
 	if not llm.is_empty():
 		h["llm"] = llm
+	if _uses_local_profile():
+		h["local_profile_id"] = local_profile_id
+		h["local_profile_key"] = local_key
 	if session_id != "":
 		h["resume_session"] = session_id
 	return h

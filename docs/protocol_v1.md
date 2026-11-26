@@ -60,7 +60,7 @@ Every position you send or receive is in **your own frame**, declared once in `h
 | Role | Credential in `hello` | Extra checks |
 |---|---|---|
 | `web` | `token` from `POST /v1/consent` (HMAC, 30 days) | `Origin` header must be in `allowed_origins` (`data/server_config.json`) |
-| `desktop` | `api_key` = contents of `data/client_api_key` | none. The Pygame desktop client (`python -m client`) with a human player, on a machine you control |
+| `desktop` | `api_key` = contents of `data/client_api_key` | Optional `local_profile_id` requires a direct loopback connection and `local_profile_key` |
 | `sim` | `api_key` = contents of `data/client_api_key` | none. Scripted simulated players (mock clients, `python -m client --autoplay`) |
 
 `data/client_api_key` is one shared secret for trusted machines (it was called `data/ue5_api_key` before 2026-10-29; the server renames the old file). Never ship it in a build you give to players: public players use the consent token (`--role web` on the desktop).
@@ -93,6 +93,8 @@ Origin is checked to stop other web pages from using a player's token. It is not
 
 Desktop and sim clients send `"role": "desktop"` (or `"sim"`) and `"api_key": "<data/client_api_key>"` instead of `token`. Optional: `"resume_session": "<session_id>"`.
 
+The local Godot game may send `"local_profile_id": "<profile id>"` and `"local_profile_key": "<data/admin.key>"` as an alternative to `llm`. The server resolves this profile from its local AI profile store, so provider credentials stay server-side. These fields are accepted only for `desktop` connections from loopback with a valid local profile key; they are not available to web clients or remote hosts. The local profile key is used only for this check and is not stored or logged.
+
 **`llm` (optional): the player's own model.** The server commands this player's bots with that model, billed to the player's key:
 
 | Field | Notes |
@@ -101,7 +103,7 @@ Desktop and sim clients send `"role": "desktop"` (or `"sim"`) and `"api_key": "<
 | `model` | The model name as the provider lists it |
 | `api_key` | Up to 400 characters. Kept in memory for this session only (dropped when the session closes, or 30 s after a disconnect); never stored, logged or sent anywhere except that provider |
 
-Without `llm`, the bots use the server's own model if the operator set one up (a local model, no key), else template orders. The server operator never supplies cloud API keys.
+Without `llm` or `local_profile_id`, the bots use the server's own model if the operator set one up (a local model, no key), else template orders. The server operator never supplies cloud API keys.
 
 ### match_start
 
@@ -209,8 +211,8 @@ Report what happened to an order's move request:
 | Field | Meaning |
 |---|---|
 | `llm` | A language model can command this session's bots |
-| `llm_source` | `player_key` (the model in `hello.llm`), `server` (the server's own model), or `null` |
-| `llm_error` | Only when `hello.llm` was refused (unknown provider, missing model, player keys turned off). The connection still works with the server's model or template orders |
+| `llm_source` | `player_key` (`hello.llm`), `local_profile` (the guarded server-side profile), `server` (the server's own model), or `null` |
+| `llm_error` | Only when a supplied model/profile was refused. The connection still works with the server's model or template orders |
 
 A wrong key is not detected at connect time (that would cost the player a request). The provider then refuses each request and the bots keep their template orders.
 

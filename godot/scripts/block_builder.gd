@@ -318,9 +318,13 @@ func open_extraction(arena) -> void:
 	if extraction_active:
 		return
 	extraction_active = true
-	var rng := RandomNumberGenerator.new()
-	rng.seed = int(arena.seed_value) + 313
-	extraction_pos = arena.zone_point(minf(18.0, arena.zone_radius * 0.5), arena.zone_radius * 0.85, rng)
+	var anchors: Dictionary = arena.world.room_anchors if "room_anchors" in arena.world else {}
+	if anchors.get("extraction_pos") is Vector3:
+		extraction_pos = anchors["extraction_pos"]
+	else:
+		var rng := RandomNumberGenerator.new()
+		rng.seed = int(arena.seed_value) + 313
+		extraction_pos = arena.zone_point(minf(18.0, arena.zone_radius * 0.5), arena.zone_radius * 0.85, rng)
 	if DisplayServer.get_name() != "headless":
 		var ring := MeshInstance3D.new()
 		var cyl := CylinderMesh.new()
@@ -369,19 +373,20 @@ func evaluate_end(arena) -> Dictionary:
 		return {"over": true, "outcome": "win", "team": 0}
 	var obj: Dictionary = blueprint.get("objective", {})
 	var primary := str(obj.get("primary", "eliminate_all"))
+	var final_room_ready: bool = arena.quest_engine == null or bool(arena.quest_engine.final_room_reached)
 	var enemies_active := 0
 	for f in arena.fighters:
 		if f.team == 1 and f.alive and not f.yielded:
 			enemies_active += 1
 	match primary:
 		"eliminate_all", "defeat_or_spare":
-			if enemies_active == 0:
+			if enemies_active == 0 and final_room_ready:
 				return {"over": true, "outcome": "win", "team": 0}
 		"escort_ally":
 			for f in arena.fighters:
 				if f.story_role in ["ally_escort", "defector"] and f.team == 0 and not f.alive:
 					return {"over": true, "outcome": "loss", "team": 1}
-			if enemies_active == 0:
+			if enemies_active == 0 and final_room_ready:
 				return {"over": true, "outcome": "win", "team": 0}
 		"survive_timer":
 			if arena.t >= arena.round_s:
