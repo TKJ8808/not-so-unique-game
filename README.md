@@ -4,6 +4,8 @@
 
 A capstone project: an arena shooter whose enemy bots are commanded by an adaptive AI. A contextual bandit (LinUCB) reads how the player behaves and picks one of eight counter plans every decision window. A small local LLM (Qwen2.5-1.5B) writes orders for each bot inside that plan. The reward aims for close fights (an HP-race advantage between 0.40 and 0.50).
 
+The developer-ready target for the adaptive campaign, story systems, AI roles, and implementation stages is in [docs/ELDER_MIND_LIVING_STORY_DESIGN.md](docs/ELDER_MIND_LIVING_STORY_DESIGN.md).
+
 The desktop game also lets you **play against any AI**: a model file on this PC, a local server such as Ollama or LM Studio, or a cloud model with your own API key. Modes: Duel 1 vs 1, Commander, Free-for-all, Teams, and Watch AI vs AI (`docs/arena_modes.md`). **LAN party** puts people on the same Wi-Fi in one match, free-for-all or Blue vs Red, with AIs on either side (`docs/lan_multiplayer.md`).
 
 One game and one brain:
