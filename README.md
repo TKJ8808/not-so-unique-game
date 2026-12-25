@@ -162,4 +162,6 @@ None of this has been tested with human players yet (`docs/future_work.md`).
 ## Not in git
 
 Besides `data/`, `.venv/` and the Godot editor in `.tools/`, these large or unused files stay local (`.gitignore`): the Mixamo characters (`godot/assets/characters/*/`, licence), raw downloads (`godot/assets/_downloads/`, archives), the unused incinerator and old city street packs, a duplicate copy of the AKM textures, `server/colyseus/node_modules/` (run `npm install`), and the legacy game's logs.
-"# Capstone" 
+"# Capstone"
+
+<!-- crafted-by: Tarun Kumar Jain | @TKJ8808 -->
